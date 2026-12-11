@@ -59,10 +59,29 @@ Der Index läuft mit niedriger Priorität für CPU und Festplatte. Du kannst neb
 
 ## Installieren
 
-1. Unter [Releases](../../releases) die neueste `kecksplorer.exe` laden.
-2. Irgendwo ablegen und starten. Keine Installation nötig.
+<img src="assets/installer.png" alt="Installer" width="420" align="right">
 
-Die Datei ist nicht signiert. Windows SmartScreen fragt deshalb beim ersten Start nach: *Weitere Informationen → Trotzdem ausführen*. Wer lieber selbst baut, findet die Anleitung unten.
+1. Unter [Releases](../../releases/latest) die Datei `Kecksplorer-Setup-0.1.0.exe` laden.
+2. Starten, Optionen wählen, *Installieren* klicken. Fertig.
+
+Der Installer braucht **keine Adminrechte** und installiert nur für dein Benutzerkonto. Auf Wunsch legt er an:
+
+- einen Eintrag im Startmenü
+- eine Verknüpfung auf dem Desktop
+- *Mit Kecksplorer öffnen* im Rechtsklick auf Ordner, Laufwerke und Ordnerhintergründe
+
+Entfernen geht ganz normal über *Einstellungen → Apps*. Lieber ohne Installation? Dann einfach `kecksplorer-0.1.0-portable.exe` laden und starten.
+
+Beide Dateien sind nicht signiert. Windows SmartScreen fragt deshalb beim ersten Start nach: *Weitere Informationen → Trotzdem ausführen*.
+
+<br clear="right">
+
+Für Skripte und Paketmanager:
+
+```
+Kecksplorer-Setup-0.1.0.exe --silent
+uninstall.exe --uninstall --silent [--remove-data]
+```
 
 ## Tastenkürzel
 
@@ -96,12 +115,25 @@ Voraussetzungen: [Rust](https://rustup.rs) und die *Visual Studio Build Tools* m
 ```
 git clone https://github.com/KecksKruemmel/kecksplorer
 cd kecksplorer
-cargo build --release
+cargo build --release -p kecksplorer
+cargo build --release -p kecksplorer-setup
 ```
 
-Die fertige Datei liegt unter `target/release/kecksplorer.exe`. Tests laufen mit `cargo test`.
+Danach liegen unter `target/release/` die App `kecksplorer.exe` und der Installer `kecksplorer-setup.exe`, der die App gleich mit einbettet. Tests laufen mit `cargo test`.
 
 Kecksplorer lässt sich mit einem Pfad starten, zum Beispiel `kecksplorer.exe D:\Fotos`.
+
+### Aufbau
+
+| Datei | Inhalt |
+|---|---|
+| `src/index.rs` | Datei-Index, parallele Suche, Filter |
+| `src/app.rs` | Tabs, Auswahl, Tastatur, Hintergrund-Aufgaben |
+| `src/ui.rs` | Oberfläche: Liste, Kacheln, Vorschau, Palette |
+| `src/shell.rs` | Vorschaubilder und Symbole über die Windows-Shell |
+| `src/fsops.rs` | Kopieren, Papierkorb, Laufwerke, Eigenschaften |
+| `src/clipboard.rs` | Zwischenablage im Explorer-Format |
+| `installer/` | Setup und Deinstallation |
 
 ## Datenschutz
 
@@ -114,6 +146,7 @@ Kecksplorer schickt nichts ins Internet. Kein Konto, keine Statistiken, keine Up
 - Massen-Umbenennen mit Vorschau
 - Archive wie Ordner öffnen
 - Optional als Standard für `Win+E`
+- Paket für winget
 
 ## Lizenz
 
