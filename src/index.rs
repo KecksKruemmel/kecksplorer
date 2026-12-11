@@ -247,7 +247,8 @@ struct Shared {
     active: usize,
 }
 
-pub fn build(roots: Vec<PathBuf>, progress: Arc<AtomicUsize>) -> Index {
+pub fn build(roots: Vec<PathBuf>, cloud: Vec<PathBuf>, progress: Arc<AtomicUsize>) -> Index {
+    let cloud = Arc::new(cloud);
     let mut shared = Shared {
         entries: Vec::new(),
         stack: Vec::new(),
@@ -268,9 +269,10 @@ pub fn build(roots: Vec<PathBuf>, progress: Arc<AtomicUsize>) -> Index {
         .map(|_| {
             let state = state.clone();
             let progress = progress.clone();
+            let cloud = cloud.clone();
             std::thread::spawn(move || {
                 crate::fsops::background_priority();
-                worker(&state, &progress)
+                worker(&state, &cloud, &progress)
             })
         })
         .collect();
@@ -285,7 +287,7 @@ pub fn build(roots: Vec<PathBuf>, progress: Arc<AtomicUsize>) -> Index {
     }
 }
 
-fn worker(state: &(Mutex<Shared>, Condvar), progress: &AtomicUsize) {
+fn worker(state: &(Mutex<Shared>, Condvar), cloud: &[PathBuf], progress: &AtomicUsize) {
     let (lock, cvar) = state;
     loop {
         let (id, dir) = {
@@ -310,7 +312,8 @@ fn worker(state: &(Mutex<Shared>, Condvar), progress: &AtomicUsize) {
                 let attrs = meta.file_attributes();
                 let name = entry.file_name().to_string_lossy().into_owned();
                 let is_dir = attrs & ATTR_DIRECTORY != 0;
-                let descend = is_dir && attrs & ATTR_REPARSE == 0 && !SKIP.contains(&name.as_str());
+                let linked = attrs & ATTR_REPARSE != 0 && !cloud.iter().any(|c| entry.path().starts_with(c));
+                let descend = is_dir && !linked && !SKIP.contains(&name.as_str());
                 batch.push((name.into(), is_dir, descend));
             }
         }
@@ -387,7 +390,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("kecksplorer-test-{}", std::process::id()));
         std::fs::create_dir_all(dir.join("a\\b")).unwrap();
         std::fs::write(dir.join("a\\b\\ziel.txt"), "x").unwrap();
-        let idx = build(vec![dir.clone()], Arc::new(AtomicUsize::new(0)));
+        let idx = build(vec![dir.clone()], Vec::new(), Arc::new(AtomicUsize::new(0)));
         let (hits, _) = idx.search(&Query::parse("ziel"), 5);
         assert_eq!(hits[0].path, dir.join("a\\b\\ziel.txt"));
         let file = dir.join("index.txt");
@@ -395,5 +398,28 @@ mod tests {
         let loaded = Index::load(&file).unwrap();
         assert_eq!(loaded.entries.len(), idx.entries.len());
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn cloud_links_only_followed_when_allowed() {
+        let base = std::env::temp_dir().join(format!("kecksplorer-cloud-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let (root, target) = (base.join("root"), base.join("target"));
+        std::fs::create_dir_all(&root).unwrap();
+        std::fs::create_dir_all(&target).unwrap();
+        std::fs::write(target.join("wolke.txt"), "x").unwrap();
+        let link = root.join("OneDrive");
+        let ok = std::process::Command::new("cmd")
+            .args(["/c", "mklink", "/J"])
+            .arg(&link)
+            .arg(&target)
+            .output()
+            .is_ok_and(|o| o.status.success());
+        assert!(ok, "mklink /J fehlgeschlagen");
+        let count = |cloud: Vec<PathBuf>| build(vec![root.clone()], cloud, Arc::new(AtomicUsize::new(0))).search(&Query::parse("wolke"), 5).1;
+        assert_eq!(count(Vec::new()), 0);
+        assert_eq!(count(vec![link.clone()]), 1);
+        let _ = std::fs::remove_dir(&link);
+        let _ = std::fs::remove_dir_all(&base);
     }
 }

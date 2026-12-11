@@ -230,6 +230,23 @@ pub enum Dialog {
         files: Vec<(PathBuf, String)>,
         rule: Rule,
     },
+    Hash {
+        path: PathBuf,
+        total: u64,
+        done: Arc<std::sync::atomic::AtomicU64>,
+        cancel: Arc<AtomicBool>,
+        rx: Receiver<Result<String, String>>,
+        result: Option<Result<String, String>>,
+        compare: String,
+    },
+    Dupes {
+        root: PathBuf,
+        scanned: Arc<std::sync::atomic::AtomicU64>,
+        cancel: Arc<AtomicBool>,
+        rx: Receiver<Vec<crate::hash::Dupes>>,
+        groups: Option<Vec<crate::hash::Dupes>>,
+        marked: HashSet<PathBuf>,
+    },
 }
 
 pub struct MapState {
@@ -277,6 +294,8 @@ pub enum Action {
     Zip(Vec<PathBuf>),
     Extract(PathBuf, bool),
     BulkRename(Vec<PathBuf>),
+    Hash(PathBuf),
+    FindDupes(PathBuf),
 }
 
 pub struct Preview {
@@ -297,6 +316,10 @@ pub struct Shot {
     settings: bool,
     bulk: Option<String>,
     tabs: Vec<PathBuf>,
+    split: Option<PathBuf>,
+    theme: Option<usize>,
+    quick: bool,
+    dupes: bool,
     frame: u32,
     taken: Arc<AtomicBool>,
 }
@@ -316,6 +339,10 @@ impl Shot {
             settings: false,
             bulk: None,
             tabs: Vec::new(),
+            split: None,
+            theme: None,
+            quick: false,
+            dupes: false,
             frame: 0,
             taken: Arc::new(AtomicBool::new(false)),
         };
@@ -331,7 +358,11 @@ impl Shot {
                 Some(("map", v)) => shot.map = v == "1",
                 Some(("settings", v)) => shot.settings = v == "1",
                 Some(("bulk", v)) => shot.bulk = Some(v.to_string()),
-                Some(("tabs", v)) => shot.tabs = v.split('|').map(PathBuf::from).collect(),
+                Some(("tabs", v)) => shot.tabs = v.split('|').map(|t| PathBuf::from(t.replace('/', "\\"))).collect(),
+                Some(("split", v)) => shot.split = Some(PathBuf::from(v.replace('/', "\\"))),
+                Some(("theme", v)) => shot.theme = v.parse().ok(),
+                Some(("quick", v)) => shot.quick = v == "1",
+                Some(("dupes", v)) => shot.dupes = v == "1",
                 _ => {}
             }
         }
@@ -372,6 +403,15 @@ pub struct App {
     styled: bool,
     pub settings_open: bool,
     pub explorer_on: bool,
+    pub update: Option<String>,
+    pub quick: bool,
+    pub other: Option<Tab>,
+    pub right_active: bool,
+    pub git: Option<(PathBuf, Option<crate::git::GitInfo>)>,
+    git_rx: Option<Receiver<(PathBuf, Option<crate::git::GitInfo>)>>,
+    pub sizes: crate::sizes::FolderSizes,
+    pub quick_text: Option<(PathBuf, Option<String>)>,
+    update_rx: Option<Receiver<Option<String>>>,
     pub map: Option<MapState>,
     jobs_tx: Sender<(Option<PathBuf>, String)>,
     jobs_rx: Receiver<(Option<PathBuf>, String)>,
@@ -380,8 +420,10 @@ pub struct App {
 
 impl App {
     pub fn new(cc: &eframe::CreationContext<'_>, start: Option<PathBuf>, shot: Option<Shot>) -> App {
-        theme::apply(&cc.egui_ctx);
         let settings = Settings::load();
+        theme::set(settings.theme);
+        theme::apply(&cc.egui_ctx);
+        let places = known_places(settings.onedrive);
         let (search_tx, search_rx) = channel();
         let (ops_tx, ops_rx) = channel();
         let (jobs_tx, jobs_rx) = channel();
@@ -415,7 +457,7 @@ impl App {
                 version: 0,
             })),
             progress: Arc::new(AtomicUsize::new(0)),
-            places: known_places(),
+            places,
             focus_search: false,
             dialog: None,
             palette: Palette::default(),
@@ -431,12 +473,28 @@ impl App {
             styled: false,
             settings_open: false,
             explorer_on: crate::explorer::is_enabled(),
+            update: None,
+            quick: false,
+            other: None,
+            right_active: false,
+            git: None,
+            git_rx: None,
+            sizes: crate::sizes::FolderSizes::new(cc.egui_ctx.clone()),
+            quick_text: None,
+            update_rx: None,
             map: None,
             jobs_tx,
             jobs_rx,
             logo: cc.egui_ctx.load_texture("logo", theme::icon_image(), egui::TextureOptions::LINEAR),
         };
         if let Some(shot) = &app.shot {
+            app.settings.frozen = true;
+            app.settings.favorites.clear();
+            app.explorer_on = false;
+            app.settings.recent = std::env::var_os("USERPROFILE")
+                .map(PathBuf::from)
+                .map(|home| ["Desktop", "Documents", "Downloads", "Pictures"].iter().map(|d| home.join(d)).collect())
+                .unwrap_or_default();
             if shot.grid {
                 app.settings.view = ViewMode::Grid;
             }
@@ -444,6 +502,16 @@ impl App {
                 app.settings.view = ViewMode::Map;
             }
             app.settings_open = shot.settings;
+            if let Some(t) = shot.theme {
+                theme::set(t);
+                theme::apply_colors(&cc.egui_ctx);
+            }
+            if let Some(p) = shot.split.clone() {
+                let mut t = Tab::new(Some(p));
+                t.reload(&cc.egui_ctx);
+                app.other = Some(t);
+            }
+            app.quick = shot.quick;
             for t in shot.tabs.clone() {
                 let mut tab = Tab::new(Some(t));
                 tab.reload(&cc.egui_ctx);
@@ -465,6 +533,9 @@ impl App {
         }
         app.tabs[0].reload(&cc.egui_ctx);
         app.start_index(&cc.egui_ctx, false);
+        if app.settings.update_check && app.shot.is_none() {
+            app.check_update(&cc.egui_ctx);
+        }
         app
     }
 
@@ -540,6 +611,96 @@ impl App {
         }
     }
 
+    pub fn swap_panes(&mut self) {
+        if let Some(o) = &mut self.other {
+            std::mem::swap(&mut self.tabs[self.current], o);
+        }
+    }
+
+    pub fn toggle_split(&mut self, ctx: &egui::Context) {
+        if self.other.is_some() {
+            if self.right_active {
+                self.swap_panes();
+            }
+            self.other = None;
+            self.right_active = false;
+        } else {
+            let mut t = Tab::new(self.cur().path.clone());
+            t.reload(ctx);
+            self.other = Some(t);
+        }
+    }
+
+    pub fn send_to_other(&mut self, ctx: &egui::Context, cut: bool) {
+        let Some(dest) = self.other.as_ref().and_then(|o| o.path.clone()) else {
+            self.notify("Im anderen Fenster ist kein Ordner offen");
+            return;
+        };
+        let ps = self.selected_paths();
+        if ps.is_empty() || archive::split(&dest).is_some() {
+            return;
+        }
+        self.paste_into(ctx, dest, Some((ps, cut)));
+    }
+
+    pub fn refresh(&mut self, ctx: &egui::Context) {
+        if let Some(p) = self.cur().path.clone() {
+            self.sizes.forget_under(&p);
+        }
+        self.git = None;
+        self.tab().reload(ctx);
+    }
+
+    fn poll_git(&mut self, ctx: &egui::Context) {
+        if let Some(rx) = &self.git_rx
+            && let Ok((dir, info)) = rx.try_recv()
+        {
+            self.git_rx = None;
+            if self.git.as_ref().is_some_and(|(d, _)| d == &dir) {
+                self.git = Some((dir, info));
+            }
+        }
+        let Some(dir) = self.cur().path.clone() else {
+            self.git = None;
+            return;
+        };
+        if self.git.as_ref().is_some_and(|(d, _)| d == &dir) || self.git_rx.is_some() || archive::split(&dir).is_some() {
+            return;
+        }
+        self.git = Some((dir.clone(), None));
+        let (tx, rx) = channel();
+        let ctx = ctx.clone();
+        std::thread::spawn(move || {
+            let info = crate::git::status(&dir);
+            let _ = tx.send((dir, info));
+            ctx.request_repaint();
+        });
+        self.git_rx = Some(rx);
+    }
+
+    pub fn git_mark(&self, path: &Path) -> Option<char> {
+        self.git.as_ref()?.1.as_ref()?.changes.get(path).copied()
+    }
+
+    pub fn check_update(&mut self, ctx: &egui::Context) {
+        let (tx, rx) = channel();
+        let ctx = ctx.clone();
+        std::thread::spawn(move || {
+            let _ = tx.send(crate::update::latest());
+            ctx.request_repaint();
+        });
+        self.update_rx = Some(rx);
+    }
+
+    fn poll_update(&mut self) {
+        if let Some(rx) = &self.update_rx
+            && let Ok(v) = rx.try_recv()
+        {
+            self.update_rx = None;
+            self.update = v.filter(|v| crate::update::newer(v, env!("CARGO_PKG_VERSION")));
+        }
+    }
+
     pub fn job(&self, ctx: &egui::Context, work: impl FnOnce() -> Result<(Option<PathBuf>, String), String> + Send + 'static) {
         let tx = self.jobs_tx.clone();
         let ctx = ctx.clone();
@@ -553,7 +714,7 @@ impl App {
     fn poll_jobs(&mut self, ctx: &egui::Context) {
         while let Ok((dir, msg)) = self.jobs_rx.try_recv() {
             if let Some(d) = dir {
-                for tab in &mut self.tabs {
+                for tab in self.tabs.iter_mut().chain(self.other.as_mut()) {
                     if tab.path.as_ref() == Some(&d) {
                         tab.reload(ctx);
                     }
@@ -570,6 +731,12 @@ impl App {
         if let Some(m) = &mut self.map {
             if m.dir == dir {
                 if m.blocks.is_none() && let Ok(b) = m.rx.try_recv() {
+                    for blk in b.iter().filter(|x| x.is_dir) {
+                        self.sizes.put(blk.path.clone(), blk.size);
+                        for c in blk.children.iter().filter(|c| c.is_dir) {
+                            self.sizes.put(c.path.clone(), c.size);
+                        }
+                    }
                     m.blocks = Some(b);
                 }
                 return;
@@ -615,6 +782,7 @@ impl App {
         self.progress.store(0, Ordering::Relaxed);
         let state = self.index.clone();
         let progress = self.progress.clone();
+        let cloud = if self.settings.onedrive { fsops::onedrive_roots() } else { Vec::new() };
         let ctx = ctx.clone();
         std::thread::spawn(move || {
             fsops::background_priority();
@@ -640,7 +808,7 @@ impl App {
                 .filter(|(_, kind)| *kind == fsops::DRIVE_FIXED)
                 .map(|(p, _)| p)
                 .collect();
-            let idx = index::build(roots, progress);
+            let idx = index::build(roots, cloud, progress);
             let _ = idx.save(&cache);
             let mut st = state.lock().unwrap_or_else(|e| e.into_inner());
             st.index = Some(Arc::new(idx));
@@ -831,7 +999,7 @@ impl App {
     fn poll_ops(&mut self, ctx: &egui::Context) {
         while let Ok((dest, sources, ok)) = self.ops_rx.try_recv() {
             let parents: HashSet<PathBuf> = sources.iter().filter_map(|p| p.parent().map(Path::to_path_buf)).collect();
-            for tab in &mut self.tabs {
+            for tab in self.tabs.iter_mut().chain(self.other.as_mut()) {
                 if let Some(p) = &tab.path
                     && (p == &dest || parents.contains(p))
                 {
@@ -942,6 +1110,32 @@ impl App {
                     Ok((Some(parent), format!("Entpackt nach {}", display_name(&dest))))
                 });
             }
+            Action::Hash(p) => {
+                let total = std::fs::metadata(&p).map(|m| m.len()).unwrap_or(0);
+                let done = Arc::new(std::sync::atomic::AtomicU64::new(0));
+                let cancel = Arc::new(AtomicBool::new(false));
+                let (tx, rx) = channel();
+                let (p2, d2, c2, ctx2) = (p.clone(), done.clone(), cancel.clone(), ctx.clone());
+                std::thread::spawn(move || {
+                    let r = crate::hash::file(&p2, None, &d2, &c2).map_err(|e| e.to_string());
+                    let _ = tx.send(r);
+                    ctx2.request_repaint();
+                });
+                self.dialog = Some(Dialog::Hash { path: p, total, done, cancel, rx, result: None, compare: String::new() });
+            }
+            Action::FindDupes(root) => {
+                let scanned = Arc::new(std::sync::atomic::AtomicU64::new(0));
+                let cancel = Arc::new(AtomicBool::new(false));
+                let (tx, rx) = channel();
+                let (r2, s2, c2, ctx2) = (root.clone(), scanned.clone(), cancel.clone(), ctx.clone());
+                std::thread::spawn(move || {
+                    fsops::background_priority();
+                    let g = crate::hash::find_duplicates(&r2, 1024, &s2, &c2);
+                    let _ = tx.send(g);
+                    ctx2.request_repaint();
+                });
+                self.dialog = Some(Dialog::Dupes { root, scanned, cancel, rx, groups: None, marked: HashSet::new() });
+            }
             Action::BulkRename(ps) => {
                 let files = ps
                     .into_iter()
@@ -1007,8 +1201,25 @@ impl App {
         if pressed(Modifiers::CTRL | Modifiers::SHIFT, Key::N) {
             self.apply(ctx, Some(Action::NewFolder));
         }
+        if pressed(Modifiers::CTRL, Key::D) {
+            self.toggle_split(ctx);
+        }
         if pressed(Modifiers::NONE, Key::F5) {
-            self.tab().reload(ctx);
+            if self.other.is_some() {
+                self.send_to_other(ctx, false);
+            } else {
+                self.refresh(ctx);
+            }
+        }
+        if pressed(Modifiers::NONE, Key::F6) && self.other.is_some() {
+            self.send_to_other(ctx, true);
+        }
+        if pressed(Modifiers::CTRL, Key::R) {
+            self.refresh(ctx);
+        }
+        if pressed(Modifiers::NONE, Key::Tab) && self.other.is_some() {
+            self.swap_panes();
+            self.right_active = !self.right_active;
         }
         if pressed(Modifiers::ALT, Key::ArrowLeft) {
             self.go_back(ctx);
@@ -1045,6 +1256,13 @@ impl App {
         }
         if paste && let Some(dest) = self.cur().path.clone() {
             self.paste_into(ctx, dest, None);
+        }
+        if pressed(Modifiers::NONE, Key::Space) && self.focused_path().is_some() {
+            self.quick = !self.quick;
+            ctx.input_mut(|i| i.events.retain(|e| !matches!(e, egui::Event::Text(t) if t == " ")));
+        }
+        if self.quick && pressed(Modifiers::NONE, Key::Escape) {
+            self.quick = false;
         }
         if pressed(Modifiers::NONE, Key::Backspace) {
             self.go_up(ctx);
@@ -1218,10 +1436,19 @@ impl App {
             || self.searching_now
             || !self.loader_idle()
             || self.map.as_ref().is_some_and(|m| m.blocks.is_none())
+            || matches!(&self.dialog, Some(Dialog::Dupes { groups: None, .. }))
+            || self.git_rx.is_some()
             || (wait_index && (!self.index_ready() || (self.searching() && self.searched_version == 0)));
         let Some(shot) = &mut self.shot else { return };
         if shot.frame == 3 && self.palette.open {
             self.update_palette();
+        }
+        let Some(shot) = &mut self.shot else { return };
+        if shot.frame == 20 && shot.dupes {
+            let p = self.cur().path.clone();
+            if let Some(p) = p {
+                self.apply(ctx, Some(Action::FindDupes(p)));
+            }
         }
         let Some(shot) = &mut self.shot else { return };
         if shot.frame == 20
@@ -1268,13 +1495,15 @@ impl eframe::App for App {
             self.styled = true;
         }
         let show = self.settings.show_hidden;
-        for tab in &mut self.tabs {
+        for tab in self.tabs.iter_mut().chain(self.other.as_mut()) {
             tab.poll(show);
         }
         self.poll_search(&ctx);
         self.poll_textures(&ctx);
         self.poll_ops(&ctx);
         self.poll_jobs(&ctx);
+        self.poll_update();
+        self.poll_git(&ctx);
         self.handle_drops(&ctx);
         if self.dialog.is_none() {
             self.handle_keys(&ctx);
@@ -1382,7 +1611,7 @@ pub fn natural_cmp(a: &str, b: &str) -> std::cmp::Ordering {
     }
 }
 
-fn known_places() -> Vec<(String, PathBuf)> {
+pub fn known_places(onedrive: bool) -> Vec<(String, PathBuf)> {
     let Some(home) = std::env::var_os("USERPROFILE").map(PathBuf::from) else {
         return Vec::new();
     };
@@ -1404,6 +1633,12 @@ fn known_places() -> Vec<(String, PathBuf)> {
         }
     }
     out.push(("Benutzerordner".into(), home));
+    if onedrive {
+        for root in fsops::onedrive_roots() {
+            let label = root.file_name().map_or("OneDrive".into(), |n| n.to_string_lossy().into_owned());
+            out.push((label, root));
+        }
+    }
     out
 }
 

@@ -87,7 +87,7 @@ fn level(dir: &Path, done: &AtomicU64, cancel: &AtomicBool) -> Vec<Block> {
     out
 }
 
-fn dir_size(dir: &Path, done: &AtomicU64, cancel: &AtomicBool) -> u64 {
+pub fn dir_size(dir: &Path, done: &AtomicU64, cancel: &AtomicBool) -> u64 {
     let mut total = 0;
     let mut stack = vec![dir.to_path_buf()];
     while let Some(d) = stack.pop() {

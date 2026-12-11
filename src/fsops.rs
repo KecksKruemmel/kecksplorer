@@ -77,6 +77,19 @@ pub fn drives() -> Vec<(PathBuf, u32)> {
         .collect()
 }
 
+pub fn onedrive_roots() -> Vec<PathBuf> {
+    let mut out: Vec<PathBuf> = Vec::new();
+    for var in ["OneDrive", "OneDriveConsumer", "OneDriveCommercial"] {
+        if let Some(p) = std::env::var_os(var).map(PathBuf::from)
+            && p.is_dir()
+            && !out.contains(&p)
+        {
+            out.push(p);
+        }
+    }
+    out
+}
+
 pub fn drive_items() -> Vec<Item> {
     drives()
         .into_iter()

@@ -38,6 +38,8 @@ pub enum Icon {
     Map,
     Rename,
     Archive,
+    Split,
+    Cloud,
 }
 
 pub fn paint(painter: &egui::Painter, rect: Rect, icon: Icon, color: Color32) {
@@ -130,6 +132,26 @@ pub fn paint(painter: &egui::Painter, rect: Rect, icon: Icon, color: Color32) {
             painter.rect_stroke(Rect::from_min_max(p(0.12, 0.34), p(0.88, 0.7)), 4.0, st, egui::StrokeKind::Middle);
             painter.circle_filled(p(0.74, 0.52), w, color);
             line(vec![p(0.24, 0.52), p(0.5, 0.52)]);
+        }
+        Icon::Cloud => {
+            let blobs = [(0.32, 0.58, 0.15), (0.52, 0.46, 0.2), (0.72, 0.58, 0.14)];
+            let inside = |x: f32, y: f32| {
+                y <= 0.72
+                    && (((0.32..=0.72).contains(&x) && y >= 0.58)
+                        || blobs.iter().any(|&(cx, cy, rad): &(f32, f32, f32)| (x - cx).powi(2) + (y - cy).powi(2) <= rad * rad))
+            };
+            let pts: Vec<Pos2> = (0..72)
+                .map(|i| {
+                    let a = i as f32 * std::f32::consts::TAU / 72.0;
+                    let (dx, dy) = (a.cos(), a.sin());
+                    let mut d = 0.0;
+                    while d < 0.6 && inside(0.52 + dx * (d + 0.005), 0.6 + dy * (d + 0.005)) {
+                        d += 0.005;
+                    }
+                    p(0.52 + dx * d, 0.6 + dy * d)
+                })
+                .collect();
+            painter.add(egui::Shape::closed_line(pts, st));
         }
         Icon::Network => {
             painter.rect_stroke(Rect::from_min_max(p(0.36, 0.14), p(0.64, 0.36)), 2.0, st, egui::StrokeKind::Middle);
@@ -228,6 +250,10 @@ pub fn paint(painter: &egui::Painter, rect: Rect, icon: Icon, color: Color32) {
             line(vec![p(0.72, 0.78), p(0.88, 0.78)]);
             line(vec![p(0.24, 0.5), p(0.46, 0.5)]);
         }
+        Icon::Split => {
+            painter.rect_stroke(Rect::from_min_max(p(0.14, 0.22), p(0.86, 0.78)), 3.0, st, egui::StrokeKind::Middle);
+            line(vec![p(0.5, 0.22), p(0.5, 0.78)]);
+        }
         Icon::Archive => {
             painter.rect_stroke(Rect::from_min_max(p(0.14, 0.2), p(0.86, 0.38)), 2.0, st, egui::StrokeKind::Middle);
             closed(vec![p(0.2, 0.38), p(0.8, 0.38), p(0.8, 0.82), p(0.2, 0.82)]);
@@ -240,12 +266,12 @@ pub fn folder_solid(painter: &egui::Painter, rect: Rect) {
     let s = rect.width().min(rect.height());
     let r = Rect::from_center_size(rect.center(), Vec2::splat(s));
     let p = |x: f32, y: f32| pos2(r.left() + x * s, r.top() + y * s);
-    let back = Color32::from_rgb(0x9a, 0x76, 0x1e);
-    let front = Color32::from_rgb(0xe0, 0xb8, 0x45);
+    let back = theme::gold().lerp_to_gamma(Color32::BLACK, 0.3);
+    let front = theme::gold().lerp_to_gamma(Color32::WHITE, 0.08);
     painter.rect_filled(Rect::from_min_max(p(0.06, 0.16), p(0.46, 0.4)), 0.12 * s, back);
     painter.rect_filled(Rect::from_min_max(p(0.06, 0.26), p(0.94, 0.86)), 0.12 * s, back);
     painter.rect_filled(Rect::from_min_max(p(0.06, 0.36), p(0.94, 0.86)), 0.12 * s, front);
-    painter.rect_filled(Rect::from_min_max(p(0.1, 0.38), p(0.9, 0.44)), 0.04 * s, Color32::from_rgb(0xf3, 0xd2, 0x6b));
+    painter.rect_filled(Rect::from_min_max(p(0.1, 0.38), p(0.9, 0.44)), 0.04 * s, theme::gold().lerp_to_gamma(Color32::WHITE, 0.35));
 }
 
 pub fn for_place(label: &str) -> Icon {
@@ -257,6 +283,7 @@ pub fn for_place(label: &str) -> Icon {
         "Musik" => Icon::Music,
         "Videos" => Icon::Video,
         "Benutzerordner" => Icon::Home,
+        l if l.starts_with("OneDrive") => Icon::Cloud,
         _ => Icon::Folder,
     }
 }
@@ -266,20 +293,20 @@ pub fn button(ui: &mut egui::Ui, icon: Icon, on: bool, enabled: bool, tip: &str)
     let (rect, resp) = ui.allocate_exact_size(size, if enabled { Sense::click() } else { Sense::hover() });
     let hovered = enabled && resp.hovered();
     let fill = if on {
-        theme::ROW_SELECTED
+        theme::row_selected()
     } else if hovered {
-        theme::ROW_HOVER
+        theme::row_hover()
     } else {
-        Color32::from_rgb(0x1a, 0x1a, 0x1a)
+        theme::widget()
     };
-    let stroke = if on || hovered { Stroke::new(1.0, theme::GOLD_DIM) } else { Stroke::new(1.0, theme::LINE) };
+    let stroke = if on || hovered { Stroke::new(1.0, theme::gold_dim()) } else { Stroke::new(1.0, theme::line()) };
     ui.painter().rect(rect, 8.0, fill, stroke, egui::StrokeKind::Inside);
     let color = if !enabled {
-        Color32::from_rgb(0x44, 0x44, 0x44)
+        theme::line()
     } else if on || hovered {
-        theme::GOLD
+        theme::gold()
     } else {
-        theme::TEXT
+        theme::text()
     };
     paint(ui.painter(), rect.shrink(7.0), icon, color);
     let resp = resp.on_hover_text(tip);
@@ -288,7 +315,7 @@ pub fn button(ui: &mut egui::Ui, icon: Icon, on: bool, enabled: bool, tip: &str)
 
 pub fn small(ui: &mut egui::Ui, icon: Icon, color: Color32, tip: &str) -> bool {
     let (rect, resp) = ui.allocate_exact_size(vec2(18.0, 18.0), Sense::click());
-    let c = if resp.hovered() { theme::GOLD_BRIGHT } else { color };
+    let c = if resp.hovered() { theme::gold_bright() } else { color };
     paint(ui.painter(), rect.shrink(3.0), icon, c);
     resp.on_hover_text(tip).clicked()
 }

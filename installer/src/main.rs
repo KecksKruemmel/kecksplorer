@@ -2,6 +2,7 @@
 
 #[allow(dead_code)]
 #[path = "../../src/theme.rs"]
+#[allow(dead_code)]
 mod theme;
 
 #[allow(dead_code)]
@@ -99,7 +100,7 @@ impl eframe::App for Setup {
         }
 
         egui::CentralPanel::default()
-            .frame(egui::Frame::new().fill(theme::BG).inner_margin(Margin::same(28)))
+            .frame(egui::Frame::new().fill(theme::bg()).inner_margin(Margin::same(28)))
             .show(ui, |ui| {
                 self.header(ui);
                 ui.add_space(18.0);
@@ -110,7 +111,7 @@ impl eframe::App for Setup {
                         ui.add_space(40.0);
                         ui.vertical_centered(|ui| {
                             ui.spinner();
-                            ui.label(RichText::new("Einen Moment…").color(theme::MUTED));
+                            ui.label(RichText::new("Einen Moment…").color(theme::muted()));
                         });
                     }
                     Stage::Done(result) => {
@@ -143,8 +144,8 @@ impl Setup {
             ui.add(egui::Image::new(&self.logo).fit_to_exact_size(vec2(54.0, 54.0)));
             ui.add_space(8.0);
             ui.vertical(|ui| {
-                ui.label(RichText::new("Kecksplorer").size(26.0).strong().color(theme::GOLD));
-                ui.label(RichText::new(format!("Version {}", install::VERSION)).color(theme::MUTED));
+                ui.label(RichText::new("Kecksplorer").size(26.0).strong().color(theme::gold()));
+                ui.label(RichText::new(format!("Version {}", install::VERSION)).color(theme::muted()));
             });
         });
     }
@@ -156,17 +157,17 @@ impl Setup {
         } else {
             "Schneller Datei-Explorer mit Sofort-Suche. Wird nur für dich installiert, ohne Adminrechte."
         };
-        ui.label(RichText::new(intro).size(14.0).color(theme::TEXT));
+        ui.label(RichText::new(intro).size(14.0).color(theme::text()));
         ui.add_space(12.0);
         egui::Frame::new()
-            .fill(theme::CARD)
-            .stroke(Stroke::new(1.0, theme::LINE))
+            .fill(theme::card())
+            .stroke(Stroke::new(1.0, theme::line()))
             .corner_radius(10)
             .inner_margin(Margin::symmetric(14, 10))
             .show(ui, |ui| {
                 ui.set_width(ui.available_width());
-                ui.label(RichText::new("Zielordner").small().color(theme::MUTED));
-                ui.label(RichText::new("%LOCALAPPDATA%\\Programs\\Kecksplorer").monospace().color(theme::TEXT));
+                ui.label(RichText::new("Zielordner").small().color(theme::muted()));
+                ui.label(RichText::new("%LOCALAPPDATA%\\Programs\\Kecksplorer").monospace().color(theme::text()));
             });
         ui.add_space(12.0);
         theme::toggle(ui, &mut self.opts.start_menu, "Eintrag im Startmenü");
@@ -192,7 +193,7 @@ impl Setup {
 
     fn ask_uninstall(&mut self, ui: &mut egui::Ui) {
         let ctx = ui.ctx().clone();
-        ui.label(RichText::new("Kecksplorer wird von diesem PC entfernt: Programm, Verknüpfungen und Kontextmenü.").size(14.0).color(theme::TEXT));
+        ui.label(RichText::new("Kecksplorer wird von diesem PC entfernt: Programm, Verknüpfungen und Kontextmenü.").size(14.0).color(theme::text()));
         ui.add_space(14.0);
         theme::toggle(ui, &mut self.remove_data, "Auch Favoriten, Einstellungen und Suchindex löschen");
         ui.with_layout(egui::Layout::bottom_up(egui::Align::RIGHT), |ui| {
@@ -217,26 +218,26 @@ impl Setup {
             Ok(()) => {
                 ui.horizontal(|ui| {
                     let (r, _) = ui.allocate_exact_size(vec2(34.0, 34.0), Sense::hover());
-                    ui.painter().circle_filled(r.center(), 16.0, theme::GOLD);
+                    ui.painter().circle_filled(r.center(), 16.0, theme::gold());
                     let p = |x: f32, y: f32| pos2(r.left() + x * r.width(), r.top() + y * r.height());
-                    ui.painter().line(vec![p(0.3, 0.52), p(0.45, 0.66), p(0.72, 0.36)], Stroke::new(3.0, theme::BG));
+                    ui.painter().line(vec![p(0.3, 0.52), p(0.45, 0.66), p(0.72, 0.36)], Stroke::new(3.0, theme::bg()));
                     let text = if self.uninstall { "Kecksplorer wurde entfernt." } else { "Fertig! Kecksplorer ist installiert." };
-                    ui.label(RichText::new(text).size(17.0).color(theme::TEXT));
+                    ui.label(RichText::new(text).size(17.0).color(theme::text()));
                 });
                 if !self.uninstall {
                     ui.add_space(14.0);
                     for (k, t) in [("Strg+F", "überall suchen"), ("Strg+P", "zu jedem Ordner springen"), ("Strg+2", "Kacheln mit Vorschaubildern")] {
                         ui.horizontal(|ui| {
-                            ui.label(RichText::new(k).monospace().color(theme::GOLD_BRIGHT));
-                            ui.label(RichText::new(t).color(theme::MUTED));
+                            ui.label(RichText::new(k).monospace().color(theme::gold_bright()));
+                            ui.label(RichText::new(t).color(theme::muted()));
                         });
                     }
                 }
             }
             Err(e) => {
-                ui.label(RichText::new("Das hat nicht geklappt").size(17.0).color(theme::DANGER));
+                ui.label(RichText::new("Das hat nicht geklappt").size(17.0).color(theme::danger()));
                 ui.add_space(6.0);
-                ui.label(RichText::new(e).color(theme::TEXT));
+                ui.label(RichText::new(e).color(theme::text()));
             }
         }
         ui.with_layout(egui::Layout::bottom_up(egui::Align::RIGHT), |ui| {
@@ -256,8 +257,8 @@ impl Setup {
 
 fn primary(ui: &mut egui::Ui, label: &str) -> bool {
     ui.add(
-        egui::Button::new(RichText::new(label).strong().size(14.0).color(theme::BG))
-            .fill(theme::GOLD)
+        egui::Button::new(RichText::new(label).strong().size(14.0).color(theme::bg()))
+            .fill(theme::gold())
             .stroke(Stroke::NONE)
             .corner_radius(9)
             .min_size(vec2(140.0, 38.0)),
@@ -267,9 +268,9 @@ fn primary(ui: &mut egui::Ui, label: &str) -> bool {
 
 fn secondary(ui: &mut egui::Ui, label: &str) -> bool {
     ui.add(
-        egui::Button::new(RichText::new(label).size(14.0).color(theme::TEXT))
-            .fill(theme::CARD)
-            .stroke(Stroke::new(1.0, theme::LINE))
+        egui::Button::new(RichText::new(label).size(14.0).color(theme::text()))
+            .fill(theme::card())
+            .stroke(Stroke::new(1.0, theme::line()))
             .corner_radius(9)
             .min_size(vec2(110.0, 38.0)),
     )

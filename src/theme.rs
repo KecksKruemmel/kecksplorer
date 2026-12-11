@@ -1,40 +1,101 @@
 use eframe::egui::{self, Align2, Color32, CornerRadius, FontData, FontDefinitions, FontFamily, FontId, Sense, Stroke, pos2, vec2};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
-pub const GOLD: Color32 = Color32::from_rgb(0xd4, 0xaf, 0x37);
-pub const GOLD_DIM: Color32 = Color32::from_rgb(0x5c, 0x4a, 0x16);
-pub const TEXT: Color32 = Color32::from_rgb(0xe8, 0xe2, 0xd0);
-pub const MUTED: Color32 = Color32::from_rgb(0x8a, 0x84, 0x74);
-pub const BG: Color32 = Color32::from_rgb(0x0c, 0x0c, 0x0c);
-pub const PANEL: Color32 = Color32::from_rgb(0x13, 0x13, 0x13);
-pub const ROW_HOVER: Color32 = Color32::from_rgb(0x1f, 0x1b, 0x10);
-pub const ROW_SELECTED: Color32 = Color32::from_rgb(0x3a, 0x2f, 0x10);
+pub struct Palette {
+    pub name: &'static str,
+    light: bool,
+    accent: Color32,
+    dim: Color32,
+    bright: Color32,
+    text: Color32,
+    muted: Color32,
+    bg: Color32,
+    panel: Color32,
+    card: Color32,
+    line: Color32,
+    hover: Color32,
+    selected: Color32,
+    danger: Color32,
+    widget: Color32,
+}
+
+const fn rgb(c: u32) -> Color32 {
+    Color32::from_rgb((c >> 16) as u8, (c >> 8) as u8, c as u8)
+}
+
+#[rustfmt::skip]
+pub const THEMES: [Palette; 5] = [
+    Palette { name: "Gold", light: false, accent: rgb(0xd4af37), dim: rgb(0x5c4a16), bright: rgb(0xf3d26b), text: rgb(0xe8e2d0), muted: rgb(0x8a8474), bg: rgb(0x0c0c0c), panel: rgb(0x131313), card: rgb(0x181818), line: rgb(0x262626), hover: rgb(0x1f1b10), selected: rgb(0x3a2f10), danger: rgb(0xe07060), widget: rgb(0x1c1c1c) },
+    Palette { name: "Lila", light: false, accent: rgb(0xb48cf0), dim: rgb(0x4a3670), bright: rgb(0xd6bcff), text: rgb(0xe6e1f0), muted: rgb(0x8a8398), bg: rgb(0x0d0b12), panel: rgb(0x14111b), card: rgb(0x1a1622), line: rgb(0x2a2436), hover: rgb(0x1e1829), selected: rgb(0x34264f), danger: rgb(0xe07070), widget: rgb(0x1f1a29) },
+    Palette { name: "Ozean", light: false, accent: rgb(0x4fb3ff), dim: rgb(0x1d4a6e), bright: rgb(0x9fd6ff), text: rgb(0xdde8f0), muted: rgb(0x7d8b98), bg: rgb(0x0a0d11), panel: rgb(0x10151b), card: rgb(0x151b23), line: rgb(0x232d38), hover: rgb(0x142030), selected: rgb(0x1a3550), danger: rgb(0xe07070), widget: rgb(0x18202a) },
+    Palette { name: "Smaragd", light: false, accent: rgb(0x3ecf8e), dim: rgb(0x18573b), bright: rgb(0x8ef0bf), text: rgb(0xdfeee6), muted: rgb(0x7f9488), bg: rgb(0x0a0e0c), panel: rgb(0x101613), card: rgb(0x151c18), line: rgb(0x23302a), hover: rgb(0x13211a), selected: rgb(0x1a3d2c), danger: rgb(0xe07070), widget: rgb(0x18221d) },
+    Palette { name: "Hell", light: true, accent: rgb(0xa87d14), dim: rgb(0xd9c48c), bright: rgb(0x7a5a0a), text: rgb(0x1e1c18), muted: rgb(0x6e6a60), bg: rgb(0xeeebe5), panel: rgb(0xf7f5f1), card: rgb(0xffffff), line: rgb(0xdcd7cc), hover: rgb(0xf1e7cc), selected: rgb(0xe8d6a2), danger: rgb(0xc0392b), widget: rgb(0xe8e4dc) },
+];
+
+static CURRENT: AtomicUsize = AtomicUsize::new(0);
+
+pub fn set(index: usize) {
+    CURRENT.store(index.min(THEMES.len() - 1), Ordering::Relaxed);
+}
+
+pub fn current() -> usize {
+    CURRENT.load(Ordering::Relaxed)
+}
+
+fn p() -> &'static Palette {
+    &THEMES[current()]
+}
+
+pub fn gold() -> Color32 { p().accent }
+pub fn gold_dim() -> Color32 { p().dim }
+pub fn gold_bright() -> Color32 { p().bright }
+pub fn text() -> Color32 { p().text }
+pub fn muted() -> Color32 { p().muted }
+pub fn bg() -> Color32 { p().bg }
+pub fn panel() -> Color32 { p().panel }
+pub fn card() -> Color32 { p().card }
+pub fn line() -> Color32 { p().line }
+pub fn row_hover() -> Color32 { p().hover }
+pub fn row_selected() -> Color32 { p().selected }
+pub fn danger() -> Color32 { p().danger }
+pub fn widget() -> Color32 { p().widget }
+pub fn is_light() -> bool { p().light }
+
+pub fn swatch(i: usize) -> (Color32, Color32, Color32) {
+    let t = &THEMES[i.min(THEMES.len() - 1)];
+    (t.panel, t.accent, t.text)
+}
 
 pub fn apply(ctx: &egui::Context) {
     load_font(ctx);
+    apply_colors(ctx);
+}
 
-    let mut v = egui::Visuals::dark();
-    v.panel_fill = PANEL;
-    v.window_fill = PANEL;
-    v.extreme_bg_color = BG;
-    v.faint_bg_color = Color32::from_rgb(0x17, 0x17, 0x17);
-    v.override_text_color = Some(TEXT);
-    v.hyperlink_color = GOLD;
-    v.selection.bg_fill = GOLD_DIM;
-    v.selection.stroke = Stroke::new(1.0, GOLD);
+pub fn apply_colors(ctx: &egui::Context) {
+
+    let mut v = if is_light() { egui::Visuals::light() } else { egui::Visuals::dark() };
+    v.panel_fill = panel();
+    v.window_fill = panel();
+    v.extreme_bg_color = bg();
+    v.faint_bg_color = card();
+    v.override_text_color = Some(text());
+    v.hyperlink_color = gold();
+    v.selection.bg_fill = gold_dim();
+    v.selection.stroke = Stroke::new(1.0, gold());
     v.window_corner_radius = CornerRadius::same(8);
     v.menu_corner_radius = CornerRadius::same(6);
 
     let w = &mut v.widgets;
-    w.noninteractive.bg_stroke = Stroke::new(1.0, Color32::from_rgb(0x26, 0x26, 0x26));
-    w.inactive.weak_bg_fill = Color32::from_rgb(0x1c, 0x1c, 0x1c);
-    w.inactive.bg_fill = Color32::from_rgb(0x1c, 0x1c, 0x1c);
-    w.hovered.weak_bg_fill = ROW_HOVER;
-    w.hovered.bg_fill = ROW_HOVER;
-    w.hovered.bg_stroke = Stroke::new(1.0, GOLD_DIM);
-    w.active.weak_bg_fill = ROW_SELECTED;
-    w.active.bg_fill = ROW_SELECTED;
-    w.active.bg_stroke = Stroke::new(1.0, GOLD);
+    w.noninteractive.bg_stroke = Stroke::new(1.0, line());
+    w.inactive.weak_bg_fill = widget();
+    w.inactive.bg_fill = widget();
+    w.hovered.weak_bg_fill = row_hover();
+    w.hovered.bg_fill = row_hover();
+    w.hovered.bg_stroke = Stroke::new(1.0, gold_dim());
+    w.active.weak_bg_fill = row_selected();
+    w.active.bg_fill = row_selected();
+    w.active.bg_stroke = Stroke::new(1.0, gold());
     for s in [&mut w.inactive, &mut w.hovered, &mut w.active, &mut w.open] {
         s.corner_radius = CornerRadius::same(5);
     }
@@ -67,11 +128,6 @@ fn load_font(ctx: &egui::Context) {
     ctx.set_fonts(fonts);
 }
 
-pub const GOLD_BRIGHT: Color32 = Color32::from_rgb(0xf3, 0xd2, 0x6b);
-pub const CARD: Color32 = Color32::from_rgb(0x18, 0x18, 0x18);
-pub const LINE: Color32 = Color32::from_rgb(0x26, 0x26, 0x26);
-pub const DANGER: Color32 = Color32::from_rgb(0xe0, 0x70, 0x60);
-
 pub const ICON_RGBA: &[u8] = include_bytes!("../assets/icon64.rgba");
 
 pub fn icon() -> egui::IconData {
@@ -93,11 +149,11 @@ pub fn toggle(ui: &mut egui::Ui, on: &mut bool, label: &str) -> bool {
     }
     let t = ui.ctx().animate_bool(resp.id, *on);
     let track = egui::Rect::from_min_size(pos2(rect.left(), rect.center().y - 10.0), vec2(38.0, 20.0));
-    let fill = Color32::from_rgb(0x2a, 0x2a, 0x2a).lerp_to_gamma(GOLD, t);
+    let fill = widget().lerp_to_gamma(gold(), t);
     ui.painter().rect_filled(track, 10.0, fill);
     let knob_x = track.left() + 10.0 + t * 18.0;
-    ui.painter().circle_filled(pos2(knob_x, track.center().y), 7.5, if *on { BG } else { MUTED });
-    let color = if resp.hovered() { GOLD_BRIGHT } else { TEXT };
+    ui.painter().circle_filled(pos2(knob_x, track.center().y), 7.5, if *on { bg() } else { muted() });
+    let color = if resp.hovered() { gold_bright() } else { text() };
     ui.painter().text(pos2(track.right() + 12.0, rect.center().y), Align2::LEFT_CENTER, label, FontId::proportional(14.0), color);
     resp.clicked()
 }

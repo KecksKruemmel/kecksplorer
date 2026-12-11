@@ -22,45 +22,88 @@ impl App {
     pub fn draw(&mut self, ui: &mut egui::Ui) {
         let ctx = ui.ctx().clone();
         egui::Panel::top("title")
-            .frame(egui::Frame::new().fill(theme::BG).inner_margin(Margin { left: 10, right: 0, top: 0, bottom: 0 }))
+            .frame(egui::Frame::new().fill(theme::bg()).inner_margin(Margin { left: 10, right: 0, top: 0, bottom: 0 }))
             .show(ui, |ui| self.title_bar(ui));
         egui::Panel::top("tools")
-            .frame(egui::Frame::new().fill(theme::CARD).inner_margin(Margin::symmetric(10, 7)).stroke(Stroke::new(1.0, theme::LINE)))
+            .frame(egui::Frame::new().fill(theme::card()).inner_margin(Margin::symmetric(10, 7)).stroke(Stroke::new(1.0, theme::line())))
             .show(ui, |ui| self.toolbar(ui));
         egui::Panel::bottom("status")
-            .frame(egui::Frame::new().fill(theme::BG).inner_margin(Margin::symmetric(12, 5)))
+            .frame(egui::Frame::new().fill(theme::bg()).inner_margin(Margin::symmetric(12, 5)))
             .show(ui, |ui| self.status_bar(ui));
         egui::Panel::left("side")
             .resizable(true)
             .default_size(210.0)
-            .frame(egui::Frame::new().fill(theme::BG).inner_margin(Margin::symmetric(10, 10)))
+            .frame(egui::Frame::new().fill(theme::bg()).inner_margin(Margin::symmetric(10, 10)))
             .show(ui, |ui| self.sidebar(ui));
         if self.settings.preview && self.preview.is_some() {
             egui::Panel::right("preview")
                 .resizable(true)
                 .default_size(300.0)
-                .frame(egui::Frame::new().fill(theme::BG).inner_margin(Margin::same(12)))
+                .frame(egui::Frame::new().fill(theme::bg()).inner_margin(Margin::same(12)))
                 .show(ui, |ui| self.preview_panel(ui));
         }
         egui::CentralPanel::default()
-            .frame(egui::Frame::new().fill(theme::PANEL).inner_margin(Margin::symmetric(8, 6)))
+            .frame(egui::Frame::new().fill(theme::panel()).inner_margin(Margin::symmetric(8, 6)))
             .show(ui, |ui| {
                 if self.searching() {
                     self.results_list(ui);
-                } else if self.cur().path.is_none() {
-                    self.this_pc(ui);
-                } else if self.settings.view == ViewMode::Map {
-                    self.map_view(ui);
-                } else if self.settings.view == ViewMode::Grid {
-                    self.grid(ui);
+                } else if self.other.is_some() {
+                    self.split_view(ui);
                 } else {
-                    self.file_list(ui);
+                    self.pane_content(ui, true);
                 }
                 self.drop_hint(ui);
             });
         self.palette_window(&ctx);
         self.dialogs(&ctx);
         self.tool_windows(&ctx);
+    }
+
+    fn pane_content(&mut self, ui: &mut egui::Ui, active: bool) {
+        if self.cur().path.is_none() {
+            self.this_pc(ui);
+        } else if self.settings.view == ViewMode::Map && active {
+            self.map_view(ui);
+        } else if self.settings.view == ViewMode::Grid {
+            self.grid(ui);
+        } else {
+            self.file_list(ui);
+        }
+    }
+
+    fn split_view(&mut self, ui: &mut egui::Ui) {
+        let full = ui.available_rect_before_wrap();
+        ui.allocate_rect(full, Sense::hover());
+        let mid = full.center().x;
+        let sides = [
+            Rect::from_min_max(full.min, pos2(mid - 4.0, full.max.y)),
+            Rect::from_min_max(pos2(mid + 4.0, full.min.y), full.max),
+        ];
+        ui.painter().line_segment([pos2(mid, full.top()), pos2(mid, full.bottom())], Stroke::new(1.0, theme::line()));
+        let mut activate = false;
+        for (k, rect) in sides.into_iter().enumerate() {
+            let active = (k == 1) == self.right_active;
+            if !active {
+                self.swap_panes();
+            }
+            let pressed = ui.input(|i| i.pointer.any_pressed() && i.pointer.interact_pos().is_some_and(|p| rect.contains(p)));
+            let mut child = ui.new_child(egui::UiBuilder::new().max_rect(rect).id_salt(("pane", k)));
+            let head = Rect::from_min_size(rect.min, vec2(rect.width(), 26.0));
+            let title = self.cur().path.as_ref().map(|p| p.display().to_string()).unwrap_or_else(|| "Dieser PC".into());
+            child.painter().rect_filled(head, 6.0, if active { theme::row_selected() } else { theme::card() });
+            icons::folder_solid(child.painter(), Rect::from_min_size(head.min + vec2(8.0, 5.0), vec2(16.0, 16.0)));
+            child.painter().with_clip_rect(head.shrink(4.0)).text(head.left_center() + vec2(32.0, 0.0), Align2::LEFT_CENTER, title, FontId::proportional(12.5), if active { theme::gold_bright() } else { theme::muted() });
+            child.add_space(32.0);
+            self.pane_content(&mut child, active);
+            if !active {
+                self.swap_panes();
+                activate |= pressed;
+            }
+        }
+        if activate {
+            self.swap_panes();
+            self.right_active = !self.right_active;
+        }
     }
 
     fn title_bar(&mut self, ui: &mut egui::Ui) {
@@ -74,7 +117,7 @@ impl App {
             for i in 0..self.tabs.len() {
                 let active = i == self.current;
                 let title = truncate(&self.tabs[i].title(), 22);
-                let (fill, stroke) = if active { (theme::CARD, Stroke::new(1.0, theme::LINE)) } else { (theme::BG, Stroke::NONE) };
+                let (fill, stroke) = if active { (theme::card(), Stroke::new(1.0, theme::line())) } else { (theme::bg(), Stroke::NONE) };
                 let inner = egui::Frame::new()
                     .fill(fill)
                     .stroke(stroke)
@@ -82,7 +125,7 @@ impl App {
                     .inner_margin(Margin { left: 12, right: 6, top: 7, bottom: 7 })
                     .show(ui, |ui| {
                         ui.horizontal(|ui| {
-                            let color = if active { theme::GOLD } else { theme::MUTED };
+                            let color = if active { theme::gold() } else { theme::muted() };
                             let label = ui.add(egui::Label::new(RichText::new(title).color(color)).sense(Sense::click()));
                             if label.clicked() {
                                 self.current = i;
@@ -90,7 +133,7 @@ impl App {
                             if label.middle_clicked() {
                                 close = Some(i);
                             }
-                            if self.tabs.len() > 1 && icons::small(ui, Icon::Close, theme::MUTED, "Tab schließen (Strg+W)") {
+                            if self.tabs.len() > 1 && icons::small(ui, Icon::Close, theme::muted(), "Tab schließen (Strg+W)") {
                                 close = Some(i);
                             }
                         });
@@ -98,9 +141,9 @@ impl App {
                 let resp = inner.response.interact(Sense::click());
                 if active {
                     let r = inner.response.rect;
-                    ui.painter().line_segment([pos2(r.left() + 10.0, r.top() + 1.0), pos2(r.right() - 10.0, r.top() + 1.0)], Stroke::new(2.0, theme::GOLD));
+                    ui.painter().line_segment([pos2(r.left() + 10.0, r.top() + 1.0), pos2(r.right() - 10.0, r.top() + 1.0)], Stroke::new(2.0, theme::gold()));
                 } else if resp.hovered() {
-                    ui.painter().rect_filled(inner.response.rect.shrink(2.0), 6.0, theme::ROW_HOVER);
+                    ui.painter().rect_filled(inner.response.rect.shrink(2.0), 6.0, theme::row_hover());
                 }
                 if resp.clicked() {
                     self.current = i;
@@ -110,17 +153,24 @@ impl App {
                 }
             }
             ui.add_space(2.0);
-            if icons::small(ui, Icon::Plus, theme::GOLD, "Neuer Tab (Strg+T)") {
+            if icons::small(ui, Icon::Plus, theme::gold(), "Neuer Tab (Strg+T)") {
                 let p = self.cur().path.clone();
                 self.new_tab(&ctx, p);
             }
             if let Some(i) = close {
                 self.close_tab(i);
             }
-            let rest = ui.available_width() - 3.0 * 44.0 - 44.0;
+            let pill = if self.update.is_some() { 120.0 } else { 0.0 };
+            let rest = ui.available_width() - 3.0 * 44.0 - 44.0 - pill;
             crate::window::drag_area(ui, rest);
+            if let Some(v) = &self.update {
+                let b = egui::Button::new(RichText::new(format!("Update {v}")).size(12.0).strong().color(theme::bg())).fill(theme::gold()).corner_radius(12);
+                if ui.add_sized([112.0, 24.0], b).on_hover_text("Neue Version auf GitHub ansehen").clicked() {
+                    fsops::open(Path::new(crate::update::RELEASES));
+                }
+            }
             let (r, resp) = ui.allocate_exact_size(vec2(40.0, 38.0), Sense::click());
-            let c = if resp.hovered() || self.settings_open { theme::GOLD } else { theme::MUTED };
+            let c = if resp.hovered() || self.settings_open { theme::gold() } else { theme::muted() };
             icons::paint(ui.painter(), Rect::from_center_size(r.center(), Vec2::splat(20.0)), Icon::Settings, c);
             if resp.on_hover_text("Einstellungen").clicked() {
                 self.settings_open = !self.settings_open;
@@ -147,11 +197,11 @@ impl App {
                 self.go_up(&ctx);
             }
             if icons::button(ui, Icon::Refresh, false, true, "Neu laden (F5)") {
-                self.tab().reload(&ctx);
+                self.refresh(&ctx);
             }
             ui.add_space(4.0);
 
-            let right_w = 300.0 + 4.0 * 34.0;
+            let right_w = 300.0 + 5.0 * 34.0;
             let addr_w = (ui.available_width() - right_w).max(160.0);
             self.address_bar(ui, addr_w);
             ui.add_space(6.0);
@@ -163,6 +213,9 @@ impl App {
                     self.settings.view = mode;
                     self.settings.save();
                 }
+            }
+            if icons::button(ui, Icon::Split, self.other.is_some(), true, "Zwei Ordner nebeneinander (Strg+D)") {
+                self.toggle_split(&ctx);
             }
             if icons::button(ui, Icon::Preview, self.settings.preview, true, "Vorschau (Alt+P)") {
                 self.settings.preview = !self.settings.preview;
@@ -209,8 +262,8 @@ impl App {
         let path = self.cur().path.clone();
         let mut go: Option<Option<PathBuf>> = None;
         let frame = egui::Frame::new()
-            .fill(theme::BG)
-            .stroke(Stroke::new(1.0, theme::LINE))
+            .fill(theme::bg())
+            .stroke(Stroke::new(1.0, theme::line()))
             .corner_radius(6)
             .inner_margin(Margin::symmetric(6, 3));
         let resp = frame
@@ -219,7 +272,7 @@ impl App {
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = 2.0;
                     let (pc_rect, pc) = ui.allocate_exact_size(vec2(22.0, 22.0), Sense::click());
-                    icons::paint(ui.painter(), pc_rect.shrink(3.0), Icon::Pc, if pc.hovered() || path.is_none() { theme::GOLD } else { theme::MUTED });
+                    icons::paint(ui.painter(), pc_rect.shrink(3.0), Icon::Pc, if pc.hovered() || path.is_none() { theme::gold() } else { theme::muted() });
                     if pc.on_hover_text("Dieser PC").clicked() {
                         go = Some(None);
                     }
@@ -227,10 +280,10 @@ impl App {
                         let chain: Vec<&Path> = p.ancestors().collect::<Vec<_>>().into_iter().rev().collect();
                         let skip = chain.len().saturating_sub(6);
                         if skip > 0 {
-                            ui.label(RichText::new("›  …").color(theme::MUTED));
+                            ui.label(RichText::new("›  …").color(theme::muted()));
                         }
                         for (k, a) in chain.iter().enumerate().skip(skip) {
-                            ui.label(RichText::new("›").color(theme::MUTED));
+                            ui.label(RichText::new("›").color(theme::muted()));
                             let name = a
                                 .file_name()
                                 .map(|n| n.to_string_lossy().into_owned())
@@ -259,7 +312,7 @@ impl App {
         let here = self.search_here;
         let hint = if here { "In diesem Ordner suchen" } else { "Überall suchen  (Strg+F)" };
         let (glass, _) = ui.allocate_exact_size(vec2(20.0, 28.0), Sense::hover());
-        icons::paint(ui.painter(), glass.shrink2(vec2(0.0, 4.0)), Icon::Search, if self.searching() { theme::GOLD } else { theme::MUTED });
+        icons::paint(ui.painter(), glass.shrink2(vec2(0.0, 4.0)), Icon::Search, if self.searching() { theme::gold() } else { theme::muted() });
         let search = ui.add(
             egui::TextEdit::singleline(&mut self.search)
                 .desired_width(230.0)
@@ -297,7 +350,7 @@ impl App {
         let ctx = ui.ctx().clone();
         ui.horizontal(|ui| {
             ui.add(egui::Image::new(&self.logo).fit_to_exact_size(vec2(26.0, 26.0)));
-            ui.label(RichText::new("Kecksplorer").size(17.0).strong().color(theme::GOLD));
+            ui.label(RichText::new("Kecksplorer").size(17.0).strong().color(theme::gold()));
         });
         ui.add_space(10.0);
         egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
@@ -326,7 +379,7 @@ impl App {
 
             section(ui, "FAVORITEN");
             if self.settings.favorites.is_empty() {
-                ui.label(RichText::new("Rechtsklick auf Ordner\n→ Zu Favoriten").small().color(theme::MUTED));
+                ui.label(RichText::new("Rechtsklick auf Ordner\n→ Zu Favoriten").small().color(theme::muted()));
             }
             for fav in &self.settings.favorites {
                 let sel = current.as_deref() == Some(fav.as_path());
@@ -371,9 +424,9 @@ impl App {
                     ui.spinner();
                 }
                 ui.label(format!("{} Treffer", thousands(self.result_total)));
-                ui.label(RichText::new(format!("{} ms", self.result_ms)).color(theme::GOLD));
+                ui.label(RichText::new(format!("{} ms", self.result_ms)).color(theme::gold()));
                 if self.result_total > self.results.len() {
-                    ui.label(RichText::new(format!("beste {} angezeigt", self.results.len())).color(theme::MUTED));
+                    ui.label(RichText::new(format!("beste {} angezeigt", self.results.len())).color(theme::muted()));
                 }
             } else {
                 let t = self.cur();
@@ -385,13 +438,18 @@ impl App {
                     if bytes > 0 {
                         text.push_str(&format!(" · {}", fsops::format_size(bytes)));
                     }
-                    ui.label(RichText::new(text).color(theme::GOLD));
+                    ui.label(RichText::new(text).color(theme::gold()));
+                }
+                if let Some((_, Some(g))) = &self.git {
+                    ui.add_space(10.0);
+                    let changes = if g.count == 0 { "sauber".to_string() } else { plural(g.count, "Änderung", "Änderungen") };
+                    ui.label(RichText::new(format!("Git  {}  ·  {changes}", g.branch)).color(theme::gold_dim().lerp_to_gamma(theme::gold(), 0.6)));
                 }
             }
             if let Some((msg, at)) = &self.status
                 && at.elapsed().as_secs() < 4
             {
-                ui.label(RichText::new(format!("  {msg}")).color(theme::GOLD_BRIGHT));
+                ui.label(RichText::new(format!("  {msg}")).color(theme::gold_bright()));
                 ctx.request_repaint_after(Duration::from_millis(500));
             }
             ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
@@ -408,16 +466,16 @@ impl App {
                     } else {
                         format!("Index wird aufgebaut · {}", thousands(n))
                     };
-                    ui.label(RichText::new(text).color(theme::MUTED));
+                    ui.label(RichText::new(text).color(theme::muted()));
                 } else {
                     if ui
-                        .add(egui::Button::new(RichText::new("Index neu").small().color(theme::MUTED)).frame(false))
+                        .add(egui::Button::new(RichText::new("Index neu").small().color(theme::muted())).frame(false))
                         .on_hover_text("Alle festen Laufwerke neu einlesen")
                         .clicked()
                     {
                         self.start_index(&ctx, true);
                     }
-                    ui.label(RichText::new(format!("{} im Index", thousands(count))).color(theme::MUTED));
+                    ui.label(RichText::new(format!("{} im Index", thousands(count))).color(theme::muted()));
                 }
                 let mut hidden = self.settings.show_hidden;
                 if ui.checkbox(&mut hidden, "Versteckte").on_hover_text("Strg+H").changed() {
@@ -439,8 +497,12 @@ impl App {
         ];
         let mut x = rect.left();
         let mut changed = false;
+        let painter = ui.painter_at(rect);
         let tab = &mut self.tabs[self.current];
         for (k, (label, key)) in labels.iter().enumerate() {
+            if cols[k] == 0.0 {
+                continue;
+            }
             let cell = Rect::from_min_size(pos2(x, rect.top()), vec2(cols[k], ROW_H));
             let r = ui.interact(cell, ui.scope_id().with(("hdr", k)), Sense::click());
             let arrow = match (tab.sort == *key, tab.ascending) {
@@ -448,9 +510,9 @@ impl App {
                 (true, false) => " ▼",
                 _ => "",
             };
-            let color = if r.hovered() || tab.sort == *key { theme::GOLD } else { theme::MUTED };
+            let color = if r.hovered() || tab.sort == *key { theme::gold() } else { theme::muted() };
             let (anchor, px) = if k == 3 { (Align2::RIGHT_CENTER, cell.right() - 10.0) } else { (Align2::LEFT_CENTER, x + 10.0) };
-            ui.painter().text(pos2(px, rect.center().y), anchor, format!("{label}{arrow}"), FontId::proportional(12.5), color);
+            painter.text(pos2(px, rect.center().y), anchor, format!("{label}{arrow}"), FontId::proportional(12.5), color);
             if r.clicked() {
                 if tab.sort == *key {
                     tab.ascending = !tab.ascending;
@@ -462,7 +524,7 @@ impl App {
             }
             x += cols[k];
         }
-        ui.painter().hline(rect.x_range(), rect.bottom(), Stroke::new(1.0, theme::LINE));
+        ui.painter().hline(rect.x_range(), rect.bottom(), Stroke::new(1.0, theme::line()));
         if changed {
             let show = self.settings.show_hidden;
             self.tab().resort(show);
@@ -489,7 +551,9 @@ impl App {
     fn file_list(&mut self, ui: &mut egui::Ui) {
         let ctx = ui.ctx().clone();
         let total_w = ui.available_width();
-        let cols = [(total_w - 150.0 - 100.0 - 100.0).max(180.0), 150.0, 100.0, 100.0];
+        let kind_w = if total_w >= 530.0 { 100.0 } else { 0.0 };
+        let date_w = if total_w >= 430.0 { 150.0 } else { 0.0 };
+        let cols = [(total_w - date_w - kind_w - 100.0).max(120.0), date_w, kind_w, 100.0];
         self.header(ui, &cols);
         let bg = ui.interact(ui.available_rect_before_wrap(), ui.scope_id().with("bg"), Sense::click());
         let mut action = None;
@@ -513,16 +577,30 @@ impl App {
                         let p = ui.painter_at(rect);
                         let name_rect = Rect::from_min_max(rect.min, pos2(rect.left() + cols[0] - 8.0, rect.bottom()));
                         draw_icon(&ui.painter_at(name_rect), icon.as_ref(), pos2(rect.left() + 10.0, rect.center().y), 18.0, item.is_dir);
-                        let color = if item.hidden { theme::MUTED } else if selected { theme::GOLD_BRIGHT } else { theme::TEXT };
-                        ui.painter_at(name_rect).text(pos2(rect.left() + 36.0, rect.center().y), Align2::LEFT_CENTER, &item.name, FontId::proportional(13.5), color);
+                        let color = if item.hidden { theme::muted() } else if selected { theme::gold_bright() } else { theme::text() };
+                        let name_galley = ui.painter_at(name_rect).text(pos2(rect.left() + 36.0, rect.center().y), Align2::LEFT_CENTER, &item.name, FontId::proportional(13.5), color);
+                        if let Some(mark) = self.git_mark(&item.path) {
+                            let (label, c) = git_style(mark);
+                            ui.painter_at(name_rect).text(pos2(name_galley.right() + 8.0, rect.center().y), Align2::LEFT_CENTER, label, FontId::proportional(11.0), c);
+                        }
                         let mut x = rect.left() + cols[0];
-                        let date = item.modified.map(fsops::format_time).unwrap_or_default();
-                        p.text(pos2(x + 10.0, rect.center().y), Align2::LEFT_CENTER, date, FontId::proportional(12.5), theme::MUTED);
+                        if cols[1] > 0.0 {
+                            let date = item.modified.map(fsops::format_time).unwrap_or_default();
+                            p.text(pos2(x + 10.0, rect.center().y), Align2::LEFT_CENTER, date, FontId::proportional(12.5), theme::muted());
+                        }
                         x += cols[1];
-                        p.text(pos2(x + 10.0, rect.center().y), Align2::LEFT_CENTER, fsops::type_label(&item), FontId::proportional(12.5), theme::MUTED);
+                        if cols[2] > 0.0 {
+                            p.text(pos2(x + 10.0, rect.center().y), Align2::LEFT_CENTER, fsops::type_label(&item), FontId::proportional(12.5), theme::muted());
+                        }
                         x += cols[2];
                         if !item.is_dir {
-                            p.text(pos2(x + cols[3] - 10.0, rect.center().y), Align2::RIGHT_CENTER, fsops::format_size(item.size), FontId::proportional(12.5), theme::MUTED);
+                            p.text(pos2(x + cols[3] - 10.0, rect.center().y), Align2::RIGHT_CENTER, fsops::format_size(item.size), FontId::proportional(12.5), theme::muted());
+                        } else if self.settings.folder_sizes && item.drive.is_none() && crate::archive::split(&item.path).is_none() {
+                            let text = match self.sizes.get(&item.path) {
+                                Some(s) => fsops::format_size(s),
+                                None => "…".to_string(),
+                            };
+                            p.text(pos2(x + cols[3] - 10.0, rect.center().y), Align2::RIGHT_CENTER, text, FontId::proportional(12.5), theme::gold_dim().lerp_to_gamma(theme::muted(), 0.5));
                         }
                         if let Some(a) = self.item_interaction(ui, &r, row, &item) {
                             action = Some(a);
@@ -563,15 +641,15 @@ impl App {
                                 let tab = self.cur();
                                 let selected = tab.selection.contains(&item.path);
                                 let focused = tab.cursor == Some(row);
-                                let bg = if selected { theme::ROW_SELECTED } else if r.hovered() { theme::ROW_HOVER } else { Color32::TRANSPARENT };
+                                let bg = if selected { theme::row_selected() } else if r.hovered() { theme::row_hover() } else { Color32::TRANSPARENT };
                                 ui.painter().rect_filled(rect, 10.0, bg);
                                 if focused || selected {
-                                    ui.painter().rect_stroke(rect, 10.0, Stroke::new(1.0, theme::GOLD_DIM), egui::StrokeKind::Inside);
+                                    ui.painter().rect_stroke(rect, 10.0, Stroke::new(1.0, theme::gold_dim()), egui::StrokeKind::Inside);
                                 }
                                 let thumb_rect = Rect::from_center_size(pos2(rect.center().x, rect.top() + 8.0 + THUMB / 2.0), Vec2::splat(THUMB));
                                 let tex = self.thumb_for(&ctx, &item.path, 128).or_else(|| self.icon_for(&ctx, &item.path, item.is_dir));
                                 draw_fitted(ui, tex.as_ref(), thumb_rect, item.is_dir);
-                                let color = if item.hidden { theme::MUTED } else if selected { theme::GOLD_BRIGHT } else { theme::TEXT };
+                                let color = if item.hidden { theme::muted() } else if selected { theme::gold_bright() } else { theme::text() };
                                 let mut job = egui::text::LayoutJob::single_section(item.name.clone(), egui::TextFormat::simple(FontId::proportional(12.5), color));
                                 job.wrap = egui::text::TextWrapping { max_width: TILE_W - 12.0, max_rows: 2, break_anywhere: true, overflow_character: Some('…') };
                                 job.halign = Align::Center;
@@ -628,6 +706,10 @@ impl App {
                 *action = Some(Action::Paste(dir.clone()));
                 ui.close();
             }
+            if ui.button("Duplikate hier suchen").clicked() {
+                *action = Some(Action::FindDupes(dir.clone()));
+                ui.close();
+            }
             ui.separator();
             if ui.button("Terminal hier").clicked() {
                 *action = Some(Action::Terminal(dir.clone()));
@@ -649,7 +731,7 @@ impl App {
         let mut action = None;
         egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
             ui.add_space(10.0);
-            ui.label(RichText::new("Laufwerke").size(18.0).color(theme::GOLD));
+            ui.label(RichText::new("Laufwerke").size(18.0).color(theme::gold()));
             ui.add_space(8.0);
             if self.cur().loading && self.cur().items.is_empty() {
                 ui.spinner();
@@ -660,20 +742,20 @@ impl App {
                 for item in &items {
                     let Some(info) = &item.drive else { continue };
                     let (rect, r) = ui.allocate_exact_size(vec2(300.0, 84.0), Sense::click());
-                    let fill = if r.hovered() { theme::ROW_HOVER } else { theme::CARD };
-                    ui.painter().rect(rect, 12.0, fill, Stroke::new(1.0, if r.hovered() { theme::GOLD_DIM } else { theme::LINE }), egui::StrokeKind::Inside);
+                    let fill = if r.hovered() { theme::row_hover() } else { theme::card() };
+                    ui.painter().rect(rect, 12.0, fill, Stroke::new(1.0, if r.hovered() { theme::gold_dim() } else { theme::line() }), egui::StrokeKind::Inside);
                     let icon = self.icon_for(&ctx, &item.path, true);
                     draw_icon(ui.painter(), icon.as_ref(), pos2(rect.left() + 16.0, rect.top() + 30.0), 34.0, true);
                     let name = format!("{} ({})", info.label, item.name.trim_end_matches('\\'));
-                    ui.painter().text(pos2(rect.left() + 62.0, rect.top() + 22.0), Align2::LEFT_CENTER, name, FontId::proportional(14.0), theme::TEXT);
+                    ui.painter().text(pos2(rect.left() + 62.0, rect.top() + 22.0), Align2::LEFT_CENTER, name, FontId::proportional(14.0), theme::text());
                     if info.total > 0 {
                         let used = 1.0 - info.free as f32 / info.total as f32;
                         let bar = Rect::from_min_size(pos2(rect.left() + 62.0, rect.top() + 40.0), vec2(rect.width() - 80.0, 8.0));
-                        ui.painter().rect_filled(bar, 4.0, theme::BG);
-                        let fill_color = if used > 0.9 { theme::DANGER } else { theme::GOLD };
+                        ui.painter().rect_filled(bar, 4.0, theme::bg());
+                        let fill_color = if used > 0.9 { theme::danger() } else { theme::gold() };
                         ui.painter().rect_filled(Rect::from_min_size(bar.min, vec2(bar.width() * used, bar.height())), 4.0, fill_color);
                         let text = format!("{} frei von {}", fsops::format_size(info.free), fsops::format_size(info.total));
-                        ui.painter().text(pos2(rect.left() + 62.0, rect.top() + 64.0), Align2::LEFT_CENTER, text, FontId::proportional(12.0), theme::MUTED);
+                        ui.painter().text(pos2(rect.left() + 62.0, rect.top() + 64.0), Align2::LEFT_CENTER, text, FontId::proportional(12.0), theme::muted());
                     }
                     if r.clicked() {
                         action = Some(Action::Navigate(Some(item.path.clone())));
@@ -692,18 +774,18 @@ impl App {
             });
 
             ui.add_space(24.0);
-            ui.label(RichText::new("Orte").size(18.0).color(theme::GOLD));
+            ui.label(RichText::new("Orte").size(18.0).color(theme::gold()));
             ui.add_space(8.0);
             let places = self.places.clone();
             ui.horizontal_wrapped(|ui| {
                 ui.spacing_mut().item_spacing = vec2(12.0, 12.0);
                 for (label, path) in &places {
                     let (rect, r) = ui.allocate_exact_size(vec2(180.0, 56.0), Sense::click());
-                    let fill = if r.hovered() { theme::ROW_HOVER } else { theme::CARD };
-                    ui.painter().rect(rect, 12.0, fill, Stroke::new(1.0, if r.hovered() { theme::GOLD_DIM } else { theme::LINE }), egui::StrokeKind::Inside);
+                    let fill = if r.hovered() { theme::row_hover() } else { theme::card() };
+                    ui.painter().rect(rect, 12.0, fill, Stroke::new(1.0, if r.hovered() { theme::gold_dim() } else { theme::line() }), egui::StrokeKind::Inside);
                     let icon = self.thumb_for(&ctx, path, 48);
                     draw_icon(ui.painter(), icon.as_ref(), pos2(rect.left() + 12.0, rect.center().y), 28.0, true);
-                    ui.painter().text(pos2(rect.left() + 50.0, rect.center().y), Align2::LEFT_CENTER, label, FontId::proportional(13.5), theme::TEXT);
+                    ui.painter().text(pos2(rect.left() + 50.0, rect.center().y), Align2::LEFT_CENTER, label, FontId::proportional(13.5), theme::text());
                     if r.clicked() {
                         action = Some(Action::Navigate(Some(path.clone())));
                     }
@@ -711,7 +793,7 @@ impl App {
             });
 
             ui.add_space(24.0);
-            ui.label(RichText::new("Tipps").size(18.0).color(theme::GOLD));
+            ui.label(RichText::new("Tipps").size(18.0).color(theme::gold()));
             ui.add_space(6.0);
             for (keys, text) in [
                 ("Strg+F", "Sofort-Suche über alle Laufwerke"),
@@ -720,8 +802,8 @@ impl App {
                 ("Strg+2", "Kachelansicht mit Vorschaubildern"),
             ] {
                 ui.horizontal(|ui| {
-                    ui.label(RichText::new(keys).monospace().color(theme::GOLD_BRIGHT));
-                    ui.label(RichText::new(text).color(theme::MUTED));
+                    ui.label(RichText::new(keys).monospace().color(theme::gold_bright()));
+                    ui.label(RichText::new(text).color(theme::muted()));
                 });
             }
         });
@@ -760,9 +842,9 @@ impl App {
                     let terms: Vec<String> = self.search.split_whitespace().filter(|t| !t.contains(':')).map(str::to_lowercase).collect();
                     let job = highlight(&name, &terms, FontId::proportional(13.5));
                     let galley = ui.painter().layout_job(job);
-                    p.galley(pos2(rect.left() + 42.0, rect.top() + 3.0), galley, theme::TEXT);
+                    p.galley(pos2(rect.left() + 42.0, rect.top() + 3.0), galley, theme::text());
                     let parent = path.parent().map(|p| p.display().to_string()).unwrap_or_default();
-                    p.text(pos2(rect.left() + 42.0, rect.bottom() - 10.0), Align2::LEFT_CENTER, parent, FontId::proportional(11.5), theme::MUTED);
+                    p.text(pos2(rect.left() + 42.0, rect.bottom() - 10.0), Align2::LEFT_CENTER, parent, FontId::proportional(11.5), theme::muted());
                     if r.clicked() || r.secondary_clicked() {
                         action = Some(Action::ResultClick(row));
                     }
@@ -793,11 +875,11 @@ impl App {
             let has_text = self.preview.as_ref().is_some_and(|p| p.text.is_some());
             let side = if has_text { 120.0 } else { w.min(280.0) };
             let (rect, _) = ui.allocate_exact_size(vec2(w, side), Sense::hover());
-            ui.painter().rect_filled(rect, 12.0, theme::CARD);
+            ui.painter().rect_filled(rect, 12.0, theme::card());
             let tex = self.thumb_for(&ctx, &path, 256).or_else(|| if is_dir { None } else { self.icon_for(&ctx, &path, false) });
             draw_fitted(ui, tex.as_ref(), rect.shrink(14.0), is_dir);
             ui.add_space(10.0);
-            ui.label(RichText::new(file_name(&path)).size(15.0).strong().color(theme::TEXT));
+            ui.label(RichText::new(file_name(&path)).size(15.0).strong().color(theme::text()));
             ui.add_space(4.0);
             let meta = item.clone().or_else(|| {
                 std::fs::metadata(&path).ok().map(|m| Item {
@@ -822,9 +904,9 @@ impl App {
             info_row(ui, "Ort", &path.parent().map(|p| p.display().to_string()).unwrap_or_default());
             if let Some(text) = self.preview.as_ref().and_then(|p| p.text.clone()) {
                 ui.add_space(10.0);
-                egui::Frame::new().fill(theme::BG).corner_radius(8).inner_margin(Margin::same(10)).show(ui, |ui| {
+                egui::Frame::new().fill(theme::bg()).corner_radius(8).inner_margin(Margin::same(10)).show(ui, |ui| {
                     ui.set_width(ui.available_width());
-                    ui.label(RichText::new(text).monospace().size(11.5).color(theme::TEXT));
+                    ui.label(RichText::new(text).monospace().size(11.5).color(theme::text()));
                 });
             }
         });
@@ -836,8 +918,8 @@ impl App {
             return;
         }
         let rect = ui.max_rect().shrink(10.0);
-        ui.painter().rect(rect, 14.0, Color32::from_black_alpha(170), Stroke::new(2.0, theme::GOLD), egui::StrokeKind::Inside);
-        ui.painter().text(rect.center(), Align2::CENTER_CENTER, "Hier ablegen zum Kopieren  ·  Umschalt = Verschieben", FontId::proportional(18.0), theme::GOLD);
+        ui.painter().rect(rect, 14.0, Color32::from_black_alpha(170), Stroke::new(2.0, theme::gold()), egui::StrokeKind::Inside);
+        ui.painter().text(rect.center(), Align2::CENTER_CENTER, "Hier ablegen zum Kopieren  ·  Umschalt = Verschieben", FontId::proportional(18.0), theme::gold());
     }
 
     fn palette_window(&mut self, ctx: &egui::Context) {
@@ -862,7 +944,7 @@ impl App {
             .fixed_size(vec2(600.0, 0.0))
             .anchor(Align2::CENTER_TOP, [0.0, 90.0])
             .order(egui::Order::Foreground)
-            .frame(egui::Frame::new().fill(theme::CARD).stroke(Stroke::new(1.0, theme::GOLD_DIM)).corner_radius(14).inner_margin(Margin::same(12)))
+            .frame(egui::Frame::new().fill(theme::card()).stroke(Stroke::new(1.0, theme::gold_dim())).corner_radius(14).inner_margin(Margin::same(12)))
             .show(ctx, |ui| {
                 let r = ui.add(
                     egui::TextEdit::singleline(&mut self.palette.query)
@@ -899,21 +981,21 @@ impl App {
                         let sel = k == self.palette.selected;
                         let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 40.0), Sense::click());
                         if sel {
-                            ui.painter().rect_filled(rect, 8.0, theme::ROW_SELECTED);
+                            ui.painter().rect_filled(rect, 8.0, theme::row_selected());
                             resp.scroll_to_me(None);
                         } else if resp.hovered() {
-                            ui.painter().rect_filled(rect, 8.0, theme::ROW_HOVER);
+                            ui.painter().rect_filled(rect, 8.0, theme::row_hover());
                         }
-                        let color = if sel { theme::GOLD_BRIGHT } else { theme::TEXT };
-                        icons::paint(ui.painter(), Rect::from_center_size(pos2(rect.left() + 22.0, rect.center().y), Vec2::splat(20.0)), *icon, if sel { theme::GOLD } else { theme::MUTED });
+                        let color = if sel { theme::gold_bright() } else { theme::text() };
+                        icons::paint(ui.painter(), Rect::from_center_size(pos2(rect.left() + 22.0, rect.center().y), Vec2::splat(20.0)), *icon, if sel { theme::gold() } else { theme::muted() });
                         ui.painter().text(pos2(rect.left() + 44.0, rect.top() + 13.0), Align2::LEFT_CENTER, label, FontId::proportional(14.0), color);
-                        ui.painter().text(pos2(rect.left() + 44.0, rect.bottom() - 10.0), Align2::LEFT_CENTER, path.display().to_string(), FontId::proportional(11.0), theme::MUTED);
+                        ui.painter().text(pos2(rect.left() + 44.0, rect.bottom() - 10.0), Align2::LEFT_CENTER, path.display().to_string(), FontId::proportional(11.0), theme::muted());
                         if resp.clicked() {
                             go = Some(path.clone());
                         }
                     }
                     if self.palette.entries.is_empty() {
-                        ui.label(RichText::new("Keine Treffer").color(theme::MUTED));
+                        ui.label(RichText::new("Keine Treffer").color(theme::muted()));
                     }
                 });
             });
@@ -932,9 +1014,9 @@ impl App {
             .collapsible(false)
             .resizable(false)
             .anchor(Align2::CENTER_CENTER, [0.0, 0.0])
-            .frame(egui::Frame::new().fill(theme::CARD).stroke(Stroke::new(1.0, theme::GOLD_DIM)).corner_radius(12).inner_margin(Margin::same(14)))
+            .frame(egui::Frame::new().fill(theme::card()).stroke(Stroke::new(1.0, theme::gold_dim())).corner_radius(12).inner_margin(Margin::same(14)))
             .show(ctx, |ui| {
-                ui.label(RichText::new("Umbenennen").size(15.0).color(theme::GOLD));
+                ui.label(RichText::new("Umbenennen").size(15.0).color(theme::gold()));
                 ui.add_space(6.0);
                 let r = ui.add(egui::TextEdit::singleline(name).desired_width(380.0).margin(Margin::symmetric(8, 6)));
                 if std::mem::take(focus) {
@@ -949,7 +1031,7 @@ impl App {
                 let enter = r.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
                 ui.add_space(8.0);
                 ui.horizontal(|ui| {
-                    if ui.button(RichText::new("Umbenennen").color(theme::GOLD)).clicked() || enter {
+                    if ui.button(RichText::new("Umbenennen").color(theme::gold())).clicked() || enter {
                         done = Some(true);
                     }
                     if ui.button("Abbrechen").clicked() || ui.input(|i| i.key_pressed(Key::Escape)) {
@@ -1031,6 +1113,12 @@ fn item_menu(ui: &mut egui::Ui, path: &Path, is_dir: bool, targets: Vec<PathBuf>
         if multi && ui.button(format!("Massen-Umbenennen{suffix}     F2")).clicked() {
             a = Some(Action::BulkRename(targets.clone()));
         }
+        if !multi && !is_dir && ui.button("Prüfsumme (SHA-256)").clicked() {
+            a = Some(Action::Hash(p()));
+        }
+        if !multi && is_dir && ui.button("Duplikate suchen").clicked() {
+            a = Some(Action::FindDupes(p()));
+        }
     }
     if is_dir && !multi {
         let label = if is_fav { "Aus Favoriten entfernen" } else { "Zu Favoriten" };
@@ -1043,7 +1131,7 @@ fn item_menu(ui: &mut egui::Ui, path: &Path, is_dir: bool, targets: Vec<PathBuf>
         if !multi && ui.button("Umbenennen     F2").clicked() {
             a = Some(Action::Rename(p()));
         }
-        if ui.button(RichText::new(format!("In den Papierkorb{suffix}     Entf")).color(theme::DANGER)).clicked() {
+        if ui.button(RichText::new(format!("In den Papierkorb{suffix}     Entf")).color(theme::danger())).clicked() {
             a = Some(Action::Recycle(targets.clone()));
         }
     }
@@ -1082,7 +1170,7 @@ fn highlight(text: &str, terms: &[String], font: FontId) -> egui::text::LayoutJo
         let next = chars.peek().map_or(text.len(), |(j, _)| *j);
         let end_of_run = next == text.len() || marks[next] != marks[i];
         if end_of_run {
-            let color = if marks[i] { theme::GOLD_BRIGHT } else { theme::TEXT };
+            let color = if marks[i] { theme::gold_bright() } else { theme::text() };
             job.append(&text[start..next], 0.0, egui::TextFormat::simple(font.clone(), color));
             start = next;
         }
@@ -1091,14 +1179,14 @@ fn highlight(text: &str, terms: &[String], font: FontId) -> egui::text::LayoutJo
 }
 
 fn crumb(ui: &mut egui::Ui, text: &str, last: bool) -> bool {
-    let color = if last { theme::GOLD } else { theme::TEXT };
+    let color = if last { theme::gold() } else { theme::text() };
     ui.add(egui::Button::new(RichText::new(text).color(color)).frame(false).min_size(vec2(0.0, 22.0)))
         .clicked()
 }
 
 fn section(ui: &mut egui::Ui, title: &str) {
     ui.add_space(12.0);
-    ui.label(RichText::new(title).size(10.5).color(theme::GOLD_DIM).strong());
+    ui.label(RichText::new(title).size(10.5).color(theme::gold_dim()).strong());
     ui.add_space(2.0);
 }
 
@@ -1109,30 +1197,39 @@ fn side_item(ui: &mut egui::Ui, icon: Icon, label: &str, selected: bool) -> bool
 fn side_item_resp(ui: &mut egui::Ui, icon: Icon, label: &str, selected: bool) -> egui::Response {
     let (rect, r) = ui.allocate_exact_size(vec2(ui.available_width(), 28.0), Sense::click());
     if selected {
-        ui.painter().rect_filled(rect, 7.0, theme::ROW_SELECTED);
-        ui.painter().rect_filled(Rect::from_min_size(pos2(rect.left(), rect.top() + 6.0), vec2(3.0, rect.height() - 12.0)), 2.0, theme::GOLD);
+        ui.painter().rect_filled(rect, 7.0, theme::row_selected());
+        ui.painter().rect_filled(Rect::from_min_size(pos2(rect.left(), rect.top() + 6.0), vec2(3.0, rect.height() - 12.0)), 2.0, theme::gold());
     } else if r.hovered() {
-        ui.painter().rect_filled(rect, 7.0, theme::ROW_HOVER);
+        ui.painter().rect_filled(rect, 7.0, theme::row_hover());
     }
-    let color = if selected { theme::GOLD_BRIGHT } else { theme::TEXT };
-    icons::paint(ui.painter(), Rect::from_center_size(pos2(rect.left() + 19.0, rect.center().y), Vec2::splat(17.0)), icon, if selected { theme::GOLD } else { theme::MUTED });
+    let color = if selected { theme::gold_bright() } else { theme::text() };
+    icons::paint(ui.painter(), Rect::from_center_size(pos2(rect.left() + 19.0, rect.center().y), Vec2::splat(17.0)), icon, if selected { theme::gold() } else { theme::muted() });
     ui.painter_at(rect).text(pos2(rect.left() + 36.0, rect.center().y), Align2::LEFT_CENTER, label, FontId::proportional(13.5), color);
     r
 }
 
+fn git_style(mark: char) -> (&'static str, Color32) {
+    match mark {
+        'N' => ("neu", Color32::from_rgb(0x5c, 0xd6, 0x8a)),
+        'D' => ("gelöscht", theme::danger()),
+        '*' => ("●", theme::gold_dim().lerp_to_gamma(theme::gold(), 0.5)),
+        _ => ("geändert", theme::gold()),
+    }
+}
+
 fn paint_row_bg(ui: &egui::Ui, rect: Rect, selected: bool, focused: bool, hovered: bool, row: usize) {
     let fill = if selected {
-        theme::ROW_SELECTED
+        theme::row_selected()
     } else if hovered {
-        theme::ROW_HOVER
+        theme::row_hover()
     } else if row % 2 == 1 {
-        Color32::from_rgb(0x16, 0x16, 0x16)
+        theme::panel().lerp_to_gamma(theme::card(), 0.6)
     } else {
         Color32::TRANSPARENT
     };
     ui.painter().rect_filled(rect, 6.0, fill);
     if focused {
-        ui.painter().rect_filled(Rect::from_min_size(pos2(rect.left(), rect.top() + 4.0), vec2(3.0, rect.height() - 8.0)), 2.0, theme::GOLD);
+        ui.painter().rect_filled(Rect::from_min_size(pos2(rect.left(), rect.top() + 4.0), vec2(3.0, rect.height() - 8.0)), 2.0, theme::gold());
     }
 }
 
@@ -1143,7 +1240,7 @@ fn draw_icon(painter: &egui::Painter, tex: Option<&TextureHandle>, left_center: 
             painter.image(t.id(), rect, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
         }
         None if is_dir => icons::folder_solid(painter, rect),
-        None => icons::paint(painter, rect, Icon::File, theme::GOLD_DIM),
+        None => icons::paint(painter, rect, Icon::File, theme::gold_dim()),
     }
 }
 
@@ -1160,7 +1257,7 @@ fn draw_fitted(ui: &egui::Ui, tex: Option<&TextureHandle>, area: Rect, is_dir: b
             if is_dir {
                 icons::folder_solid(ui.painter(), r);
             } else {
-                icons::paint(ui.painter(), r, Icon::File, theme::GOLD_DIM);
+                icons::paint(ui.painter(), r, Icon::File, theme::gold_dim());
             }
         }
     }
@@ -1168,8 +1265,8 @@ fn draw_fitted(ui: &egui::Ui, tex: Option<&TextureHandle>, area: Rect, is_dir: b
 
 fn info_row(ui: &mut egui::Ui, key: &str, value: &str) {
     ui.horizontal_wrapped(|ui| {
-        ui.label(RichText::new(format!("{key}:")).color(theme::MUTED));
-        ui.label(RichText::new(value).color(theme::TEXT));
+        ui.label(RichText::new(format!("{key}:")).color(theme::muted()));
+        ui.label(RichText::new(value).color(theme::text()));
     });
 }
 
@@ -1179,7 +1276,7 @@ fn centered_note(ui: &mut egui::Ui, text: &str, spinner: bool) {
         if spinner {
             ui.spinner();
         }
-        ui.label(RichText::new(text).size(15.0).color(theme::MUTED));
+        ui.label(RichText::new(text).size(15.0).color(theme::muted()));
     });
 }
 

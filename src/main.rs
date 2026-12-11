@@ -6,14 +6,18 @@ mod bulk;
 mod clipboard;
 mod explorer;
 mod fsops;
+mod git;
+mod hash;
 mod icons;
 mod index;
 mod settings;
 mod shell;
+mod sizes;
 mod theme;
 mod tools;
 mod treemap;
 mod ui;
+mod update;
 mod window;
 
 use eframe::egui;
