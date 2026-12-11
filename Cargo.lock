@@ -865,17 +865,18 @@ dependencies = [
 
 [[package]]
 name = "kecksplorer"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "eframe",
  "embed-resource",
+ "raw-window-handle",
  "windows",
  "windows-sys 0.101.0",
 ]
 
 [[package]]
 name = "kecksplorer-setup"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "eframe",
  "embed-resource",

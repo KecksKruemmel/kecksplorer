@@ -295,6 +295,14 @@ pub fn format_time(t: SystemTime) -> String {
     )
 }
 
+pub fn iso_date(t: SystemTime) -> String {
+    let s = format_time(t);
+    match (s.get(0..2), s.get(3..5), s.get(6..10)) {
+        (Some(d), Some(m), Some(y)) => format!("{y}-{m}-{d}"),
+        _ => String::new(),
+    }
+}
+
 pub fn extension(name: &str) -> String {
     Path::new(name)
         .extension()

@@ -5,17 +5,17 @@
 mod theme;
 
 #[allow(dead_code)]
-#[path = "../../src/icons.rs"]
-mod icons;
+#[path = "../../src/explorer.rs"]
+#[allow(dead_code)]
+mod explorer;
 
 mod install;
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use eframe::egui::{self, Align2, Color32, FontId, Margin, RichText, Sense, Stroke, pos2, vec2};
+use eframe::egui::{self, Margin, RichText, Sense, Stroke, pos2, vec2};
 
-use icons::Icon;
 use install::Options;
 
 static PAYLOAD: &[u8] = include_bytes!(env!("KECKSPLORER_EXE"));
@@ -33,6 +33,7 @@ struct Setup {
     remove_data: bool,
     update: bool,
     shot: Option<(std::path::PathBuf, u32, Arc<AtomicBool>)>,
+    logo: egui::TextureHandle,
 }
 
 fn main() -> eframe::Result {
@@ -79,6 +80,7 @@ fn main() -> eframe::Result {
                 remove_data: false,
                 update: install::is_installed(),
                 shot,
+                logo: cc.egui_ctx.load_texture("logo", theme::icon_image(), egui::TextureOptions::LINEAR),
             }))
         }),
     )
@@ -138,8 +140,7 @@ impl eframe::App for Setup {
 impl Setup {
     fn header(&self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
-            let (r, _) = ui.allocate_exact_size(vec2(54.0, 54.0), Sense::hover());
-            icons::paint(ui.painter(), r, Icon::Cookie, theme::GOLD);
+            ui.add(egui::Image::new(&self.logo).fit_to_exact_size(vec2(54.0, 54.0)));
             ui.add_space(8.0);
             ui.vertical(|ui| {
                 ui.label(RichText::new("Kecksplorer").size(26.0).strong().color(theme::GOLD));
@@ -168,10 +169,10 @@ impl Setup {
                 ui.label(RichText::new("%LOCALAPPDATA%\\Programs\\Kecksplorer").monospace().color(theme::TEXT));
             });
         ui.add_space(12.0);
-        toggle(ui, &mut self.opts.start_menu, "Eintrag im Startmenü");
-        toggle(ui, &mut self.opts.desktop, "Verknüpfung auf dem Desktop");
-        toggle(ui, &mut self.opts.context_menu, "„Mit Kecksplorer öffnen“ im Rechtsklick auf Ordner");
-        toggle(ui, &mut self.opts.launch, "Nach der Installation starten");
+        theme::toggle(ui, &mut self.opts.start_menu, "Eintrag im Startmenü");
+        theme::toggle(ui, &mut self.opts.desktop, "Verknüpfung auf dem Desktop");
+        theme::toggle(ui, &mut self.opts.context_menu, "„Mit Kecksplorer öffnen“ im Rechtsklick auf Ordner");
+        theme::toggle(ui, &mut self.opts.launch, "Nach der Installation starten");
 
         ui.with_layout(egui::Layout::bottom_up(egui::Align::RIGHT), |ui| {
             ui.horizontal(|ui| {
@@ -193,7 +194,7 @@ impl Setup {
         let ctx = ui.ctx().clone();
         ui.label(RichText::new("Kecksplorer wird von diesem PC entfernt: Programm, Verknüpfungen und Kontextmenü.").size(14.0).color(theme::TEXT));
         ui.add_space(14.0);
-        toggle(ui, &mut self.remove_data, "Auch Favoriten, Einstellungen und Suchindex löschen");
+        theme::toggle(ui, &mut self.remove_data, "Auch Favoriten, Einstellungen und Suchindex löschen");
         ui.with_layout(egui::Layout::bottom_up(egui::Align::RIGHT), |ui| {
             ui.horizontal(|ui| {
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -251,21 +252,6 @@ impl Setup {
             });
         });
     }
-}
-
-fn toggle(ui: &mut egui::Ui, on: &mut bool, label: &str) {
-    let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 32.0), Sense::click());
-    if resp.clicked() {
-        *on = !*on;
-    }
-    let t = ui.ctx().animate_bool(resp.id, *on);
-    let track = egui::Rect::from_min_size(pos2(rect.left(), rect.center().y - 10.0), vec2(38.0, 20.0));
-    let fill = Color32::from_rgb(0x2a, 0x2a, 0x2a).lerp_to_gamma(theme::GOLD, t);
-    ui.painter().rect_filled(track, 10.0, fill);
-    let knob_x = track.left() + 10.0 + t * 18.0;
-    ui.painter().circle_filled(pos2(knob_x, track.center().y), 7.5, if *on { theme::BG } else { theme::MUTED });
-    let color = if resp.hovered() { theme::GOLD_BRIGHT } else { theme::TEXT };
-    ui.painter().text(pos2(track.right() + 12.0, rect.center().y), Align2::LEFT_CENTER, label, FontId::proportional(14.0), color);
 }
 
 fn primary(ui: &mut egui::Ui, label: &str) -> bool {

@@ -22,7 +22,6 @@ pub enum Icon {
     Network,
     Star,
     Recent,
-    Cookie,
     Plus,
     Close,
     Home,
@@ -32,6 +31,13 @@ pub enum Icon {
     Music,
     Video,
     Docs,
+    Minimize,
+    Maximize,
+    Restore,
+    Settings,
+    Map,
+    Rename,
+    Archive,
 }
 
 pub fn paint(painter: &egui::Painter, rect: Rect, icon: Icon, color: Color32) {
@@ -147,12 +153,6 @@ pub fn paint(painter: &egui::Painter, rect: Rect, icon: Icon, color: Color32) {
             painter.circle_stroke(p(0.5, 0.5), 0.3 * s, st);
             line(vec![p(0.5, 0.32), p(0.5, 0.5), p(0.64, 0.6)]);
         }
-        Icon::Cookie => {
-            painter.circle_filled(p(0.5, 0.5), 0.38 * s, color);
-            for (x, y) in [(0.36, 0.38), (0.62, 0.34), (0.66, 0.6), (0.4, 0.64), (0.51, 0.5)] {
-                painter.circle_filled(p(x, y), 0.055 * s, theme::BG);
-            }
-        }
         Icon::Plus => {
             line(vec![p(0.5, 0.25), p(0.5, 0.75)]);
             line(vec![p(0.25, 0.5), p(0.75, 0.5)]);
@@ -194,7 +194,58 @@ pub fn paint(painter: &egui::Painter, rect: Rect, icon: Icon, color: Color32) {
                 line(vec![p(0.34, y), p(0.68, y)]);
             }
         }
+        Icon::Minimize => {
+            line(vec![p(0.28, 0.5), p(0.72, 0.5)]);
+        }
+        Icon::Maximize => {
+            painter.rect_stroke(Rect::from_min_max(p(0.28, 0.28), p(0.72, 0.72)), 2.0, st, egui::StrokeKind::Middle);
+        }
+        Icon::Restore => {
+            painter.rect_stroke(Rect::from_min_max(p(0.26, 0.36), p(0.64, 0.74)), 2.0, st, egui::StrokeKind::Middle);
+            line(vec![p(0.38, 0.26), p(0.74, 0.26), p(0.74, 0.62)]);
+        }
+        Icon::Settings => {
+            let c = p(0.5, 0.5);
+            for i in 0..8 {
+                let a = i as f32 * std::f32::consts::FRAC_PI_4;
+                let d = vec2(a.cos(), a.sin());
+                line(vec![c + d * 0.24 * s, c + d * 0.36 * s]);
+            }
+            painter.circle_stroke(c, 0.22 * s, st);
+            painter.circle_filled(c, 0.07 * s, color);
+        }
+        Icon::Map => {
+            painter.rect_stroke(Rect::from_min_max(p(0.14, 0.18), p(0.86, 0.82)), 2.0, st, egui::StrokeKind::Middle);
+            line(vec![p(0.5, 0.18), p(0.5, 0.82)]);
+            line(vec![p(0.14, 0.56), p(0.5, 0.56)]);
+            line(vec![p(0.5, 0.42), p(0.86, 0.42)]);
+            line(vec![p(0.68, 0.42), p(0.68, 0.82)]);
+        }
+        Icon::Rename => {
+            painter.rect_stroke(Rect::from_min_max(p(0.12, 0.34), p(0.7, 0.66)), 2.0, st, egui::StrokeKind::Middle);
+            line(vec![p(0.8, 0.22), p(0.8, 0.78)]);
+            line(vec![p(0.72, 0.22), p(0.88, 0.22)]);
+            line(vec![p(0.72, 0.78), p(0.88, 0.78)]);
+            line(vec![p(0.24, 0.5), p(0.46, 0.5)]);
+        }
+        Icon::Archive => {
+            painter.rect_stroke(Rect::from_min_max(p(0.14, 0.2), p(0.86, 0.38)), 2.0, st, egui::StrokeKind::Middle);
+            closed(vec![p(0.2, 0.38), p(0.8, 0.38), p(0.8, 0.82), p(0.2, 0.82)]);
+            line(vec![p(0.42, 0.52), p(0.58, 0.52)]);
+        }
     }
+}
+
+pub fn folder_solid(painter: &egui::Painter, rect: Rect) {
+    let s = rect.width().min(rect.height());
+    let r = Rect::from_center_size(rect.center(), Vec2::splat(s));
+    let p = |x: f32, y: f32| pos2(r.left() + x * s, r.top() + y * s);
+    let back = Color32::from_rgb(0x9a, 0x76, 0x1e);
+    let front = Color32::from_rgb(0xe0, 0xb8, 0x45);
+    painter.rect_filled(Rect::from_min_max(p(0.06, 0.16), p(0.46, 0.4)), 0.12 * s, back);
+    painter.rect_filled(Rect::from_min_max(p(0.06, 0.26), p(0.94, 0.86)), 0.12 * s, back);
+    painter.rect_filled(Rect::from_min_max(p(0.06, 0.36), p(0.94, 0.86)), 0.12 * s, front);
+    painter.rect_filled(Rect::from_min_max(p(0.1, 0.38), p(0.9, 0.44)), 0.04 * s, Color32::from_rgb(0xf3, 0xd2, 0x6b));
 }
 
 pub fn for_place(label: &str) -> Icon {

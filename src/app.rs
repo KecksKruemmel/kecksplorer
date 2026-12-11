@@ -12,7 +12,9 @@ use crate::icons::Icon;
 use crate::index::{self, Hit, Index, Query};
 use crate::settings::{Settings, ViewMode};
 use crate::shell::Loader;
-use crate::{clipboard, theme};
+use crate::bulk::Rule;
+use crate::treemap::Block;
+use crate::{archive, clipboard, theme};
 
 pub const SEARCH_LIMIT: usize = 1000;
 const INDEX_MAX_AGE: Duration = Duration::from_secs(6 * 3600);
@@ -91,7 +93,12 @@ impl Tab {
         let ctx = ctx.clone();
         std::thread::spawn(move || {
             let result = match path {
-                Some(p) => fsops::list_dir(&p),
+                Some(p) => match archive::split(&p) {
+                    Some((a, inner)) => archive::list(&a)
+                        .map(|e| archive::children(&a, &e, &inner))
+                        .map_err(std::io::Error::other),
+                    None => fsops::list_dir(&p),
+                },
                 None => Ok(fsops::drive_items()),
             };
             let _ = tx.send((generation, result));
@@ -219,6 +226,18 @@ pub enum Dialog {
         name: String,
         focus: bool,
     },
+    Bulk {
+        files: Vec<(PathBuf, String)>,
+        rule: Rule,
+    },
+}
+
+pub struct MapState {
+    pub dir: PathBuf,
+    pub blocks: Option<Vec<Block>>,
+    pub done: Arc<std::sync::atomic::AtomicU64>,
+    pub cancel: Arc<AtomicBool>,
+    rx: Receiver<Vec<Block>>,
 }
 
 #[derive(Default)]
@@ -255,6 +274,9 @@ pub enum Action {
     Paste(PathBuf),
     Properties(PathBuf),
     OpenWith(PathBuf),
+    Zip(Vec<PathBuf>),
+    Extract(PathBuf, bool),
+    BulkRename(Vec<PathBuf>),
 }
 
 pub struct Preview {
@@ -271,6 +293,10 @@ pub struct Shot {
     select: Option<String>,
     wait_index: bool,
     here: bool,
+    map: bool,
+    settings: bool,
+    bulk: Option<String>,
+    tabs: Vec<PathBuf>,
     frame: u32,
     taken: Arc<AtomicBool>,
 }
@@ -286,6 +312,10 @@ impl Shot {
             select: None,
             wait_index: false,
             here: false,
+            map: false,
+            settings: false,
+            bulk: None,
+            tabs: Vec::new(),
             frame: 0,
             taken: Arc::new(AtomicBool::new(false)),
         };
@@ -298,6 +328,10 @@ impl Shot {
                 Some(("grid", v)) => shot.grid = v == "1",
                 Some(("wait_index", v)) => shot.wait_index = v == "1",
                 Some(("here", v)) => shot.here = v == "1",
+                Some(("map", v)) => shot.map = v == "1",
+                Some(("settings", v)) => shot.settings = v == "1",
+                Some(("bulk", v)) => shot.bulk = Some(v.to_string()),
+                Some(("tabs", v)) => shot.tabs = v.split('|').map(PathBuf::from).collect(),
                 _ => {}
             }
         }
@@ -335,6 +369,13 @@ pub struct App {
     ops_tx: Sender<(PathBuf, Vec<PathBuf>, bool)>,
     ops_rx: Receiver<(PathBuf, Vec<PathBuf>, bool)>,
     shot: Option<Shot>,
+    styled: bool,
+    pub settings_open: bool,
+    pub explorer_on: bool,
+    pub map: Option<MapState>,
+    jobs_tx: Sender<(Option<PathBuf>, String)>,
+    jobs_rx: Receiver<(Option<PathBuf>, String)>,
+    pub logo: TextureHandle,
 }
 
 impl App {
@@ -343,8 +384,10 @@ impl App {
         let settings = Settings::load();
         let (search_tx, search_rx) = channel();
         let (ops_tx, ops_rx) = channel();
+        let (jobs_tx, jobs_rx) = channel();
         let start = start.map(|p| PathBuf::from(p.to_string_lossy().replace('/', "\\")));
         let (start_dir, start_select) = match start {
+            Some(p) if archive::is_archive(&p) && p.is_file() => (Some(p), None),
             Some(p) if p.is_file() => (p.parent().map(Path::to_path_buf), Some(p)),
             Some(p) if p.is_dir() => (Some(p), None),
             _ => (None, None),
@@ -385,10 +428,26 @@ impl App {
             ops_tx,
             ops_rx,
             shot,
+            styled: false,
+            settings_open: false,
+            explorer_on: crate::explorer::is_enabled(),
+            map: None,
+            jobs_tx,
+            jobs_rx,
+            logo: cc.egui_ctx.load_texture("logo", theme::icon_image(), egui::TextureOptions::LINEAR),
         };
         if let Some(shot) = &app.shot {
             if shot.grid {
                 app.settings.view = ViewMode::Grid;
+            }
+            if shot.map {
+                app.settings.view = ViewMode::Map;
+            }
+            app.settings_open = shot.settings;
+            for t in shot.tabs.clone() {
+                let mut tab = Tab::new(Some(t));
+                tab.reload(&cc.egui_ctx);
+                app.tabs.push(tab);
             }
             if let Some(q) = &shot.search {
                 app.search = q.clone();
@@ -469,11 +528,64 @@ impl App {
     }
 
     pub fn open_item(&mut self, ctx: &egui::Context, path: PathBuf, is_dir: bool) {
-        if is_dir {
+        if is_dir || archive::is_archive(&path) && path.is_file() {
             self.navigate(ctx, Some(path));
+        } else if archive::split(&path).is_some() {
+            self.job(ctx, move || archive::extract_temp(&path).map(|f| {
+                fsops::open(&f);
+                (None, String::new())
+            }));
         } else {
             fsops::open(&path);
         }
+    }
+
+    pub fn job(&self, ctx: &egui::Context, work: impl FnOnce() -> Result<(Option<PathBuf>, String), String> + Send + 'static) {
+        let tx = self.jobs_tx.clone();
+        let ctx = ctx.clone();
+        std::thread::spawn(move || {
+            let msg = work().unwrap_or_else(|e| (None, format!("Fehler: {e}")));
+            let _ = tx.send(msg);
+            ctx.request_repaint();
+        });
+    }
+
+    fn poll_jobs(&mut self, ctx: &egui::Context) {
+        while let Ok((dir, msg)) = self.jobs_rx.try_recv() {
+            if let Some(d) = dir {
+                for tab in &mut self.tabs {
+                    if tab.path.as_ref() == Some(&d) {
+                        tab.reload(ctx);
+                    }
+                }
+            }
+            if !msg.is_empty() {
+                self.notify(msg);
+            }
+        }
+    }
+
+    pub fn ensure_map(&mut self, ctx: &egui::Context) {
+        let Some(dir) = self.cur().path.clone() else { return };
+        if let Some(m) = &mut self.map {
+            if m.dir == dir {
+                if m.blocks.is_none() && let Ok(b) = m.rx.try_recv() {
+                    m.blocks = Some(b);
+                }
+                return;
+            }
+            m.cancel.store(true, Ordering::Relaxed);
+        }
+        let (tx, rx) = channel();
+        let done = Arc::new(std::sync::atomic::AtomicU64::new(0));
+        let cancel = Arc::new(AtomicBool::new(false));
+        let (d2, c2, dir2, ctx2) = (done.clone(), cancel.clone(), dir.clone(), ctx.clone());
+        std::thread::spawn(move || {
+            let blocks = crate::treemap::scan(&dir2, &d2, &c2);
+            let _ = tx.send(blocks);
+            ctx2.request_repaint();
+        });
+        self.map = Some(MapState { dir, blocks: None, done, cancel, rx });
     }
 
     pub fn new_tab(&mut self, ctx: &egui::Context, path: Option<PathBuf>) {
@@ -621,6 +733,10 @@ impl App {
         match self.textures.get(key) {
             Some(Tex::Ready(t)) => Some(t.clone()),
             Some(_) => None,
+            None if !path.exists() => {
+                self.textures.insert(key.to_string(), Tex::Missing);
+                None
+            }
             None => {
                 self.textures.insert(key.to_string(), Tex::Pending);
                 self.loader.request(key, path, size, icon_only);
@@ -800,6 +916,42 @@ impl App {
             Action::Paste(dest) => self.paste_into(ctx, dest, None),
             Action::Properties(p) => fsops::properties(&p),
             Action::OpenWith(p) => fsops::open_with(&p),
+            Action::Zip(ps) => {
+                let Some(base) = ps.first().and_then(|p| p.parent()).map(Path::to_path_buf) else { return };
+                let stem = if ps.len() == 1 { display_name(&ps[0]) } else { display_name(&base) };
+                let stem = Path::new(&stem).file_stem().map_or(stem.clone(), |s| s.to_string_lossy().into_owned());
+                let target = archive::free_name(&base, &stem, ".zip");
+                let names: Vec<String> = ps.iter().map(|p| file_name(p)).collect();
+                self.notify("ZIP wird erstellt…");
+                self.job(ctx, move || {
+                    archive::create_zip(&target, &base, &names)?;
+                    Ok((Some(base), format!("{} erstellt", file_name(&target))))
+                });
+            }
+            Action::Extract(a, own_folder) => {
+                let Some(parent) = a.parent().map(Path::to_path_buf) else { return };
+                let dest = if own_folder {
+                    let stem = a.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+                    archive::free_name(&parent, stem.trim_end_matches(".tar"), "")
+                } else {
+                    parent.clone()
+                };
+                self.notify("Wird entpackt…");
+                self.job(ctx, move || {
+                    archive::extract(&a, &dest, &[])?;
+                    Ok((Some(parent), format!("Entpackt nach {}", display_name(&dest))))
+                });
+            }
+            Action::BulkRename(ps) => {
+                let files = ps
+                    .into_iter()
+                    .map(|p| {
+                        let date = std::fs::metadata(&p).and_then(|m| m.modified()).map(fsops::iso_date).unwrap_or_default();
+                        (p, date)
+                    })
+                    .collect();
+                self.dialog = Some(Dialog::Bulk { files, rule: Rule::default() });
+            }
         }
     }
 
@@ -844,6 +996,9 @@ impl App {
         if pressed(Modifiers::CTRL, Key::Num2) {
             self.settings.view = ViewMode::Grid;
             self.settings.save();
+        }
+        if pressed(Modifiers::CTRL, Key::Num3) {
+            self.settings.view = ViewMode::Map;
         }
         if pressed(Modifiers::ALT, Key::P) {
             self.settings.preview = !self.settings.preview;
@@ -951,11 +1106,15 @@ impl App {
             let ps = self.selected_paths();
             self.apply(ctx, Some(Action::Recycle(ps)));
         }
-        if pressed(Modifiers::NONE, Key::F2)
-            && let Some((path, _)) = self.focused_path()
-            && path.parent().is_some()
-        {
-            self.apply(ctx, Some(Action::Rename(path)));
+        if pressed(Modifiers::NONE, Key::F2) {
+            let sel = self.selected_paths();
+            if sel.len() > 1 {
+                self.apply(ctx, Some(Action::BulkRename(sel)));
+            } else if let Some((path, _)) = self.focused_path()
+                && path.parent().is_some()
+            {
+                self.apply(ctx, Some(Action::Rename(path)));
+            }
         }
         if pressed(Modifiers::ALT, Key::Enter)
             && let Some((path, _)) = self.focused_path()
@@ -1058,10 +1217,23 @@ impl App {
         let busy = self.tabs.iter().any(|t| t.loading)
             || self.searching_now
             || !self.loader_idle()
+            || self.map.as_ref().is_some_and(|m| m.blocks.is_none())
             || (wait_index && (!self.index_ready() || (self.searching() && self.searched_version == 0)));
         let Some(shot) = &mut self.shot else { return };
         if shot.frame == 3 && self.palette.open {
             self.update_palette();
+        }
+        let Some(shot) = &mut self.shot else { return };
+        if shot.frame == 20
+            && let Some(pattern) = shot.bulk.clone()
+        {
+            let all: Vec<PathBuf> = self.cur().items.iter().filter(|i| !i.is_dir).map(|i| i.path.clone()).collect();
+            self.apply(ctx, Some(Action::BulkRename(all)));
+            if let Some(Dialog::Bulk { rule, .. }) = &mut self.dialog {
+                let (find, rest) = pattern.split_once('>').unwrap_or(("", &pattern));
+                rule.find = find.to_string();
+                rule.pattern = rest.to_string();
+            }
         }
         let Some(shot) = &mut self.shot else { return };
         let cap = if wait_index { 12_000 } else { 400 };
@@ -1089,8 +1261,12 @@ impl App {
 }
 
 impl eframe::App for App {
-    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+    fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
+        if !self.styled {
+            crate::window::round_corners(frame);
+            self.styled = true;
+        }
         let show = self.settings.show_hidden;
         for tab in &mut self.tabs {
             tab.poll(show);
@@ -1098,12 +1274,14 @@ impl eframe::App for App {
         self.poll_search(&ctx);
         self.poll_textures(&ctx);
         self.poll_ops(&ctx);
+        self.poll_jobs(&ctx);
         self.handle_drops(&ctx);
         if self.dialog.is_none() {
             self.handle_keys(&ctx);
         }
         self.update_preview();
         self.draw(ui);
+        crate::window::resize_edges(&ctx);
         self.run_shot(&ctx);
     }
 }

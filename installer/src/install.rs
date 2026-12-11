@@ -133,6 +133,7 @@ pub fn uninstall(remove_data: bool) -> Result<(), String> {
         delete_tree(key);
     }
     delete_tree(UNINSTALL_KEY);
+    crate::explorer::disable();
     unsafe { SHChangeNotify(SHCNE_ASSOCCHANGED as i32, SHCNF_IDLIST, std::ptr::null(), std::ptr::null()) };
 
     let dir = install_dir();

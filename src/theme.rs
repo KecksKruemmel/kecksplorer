@@ -1,4 +1,4 @@
-use eframe::egui::{self, Color32, CornerRadius, FontData, FontDefinitions, FontFamily, Stroke};
+use eframe::egui::{self, Align2, Color32, CornerRadius, FontData, FontDefinitions, FontFamily, FontId, Sense, Stroke, pos2, vec2};
 use std::sync::Arc;
 
 pub const GOLD: Color32 = Color32::from_rgb(0xd4, 0xaf, 0x37);
@@ -72,39 +72,32 @@ pub const CARD: Color32 = Color32::from_rgb(0x18, 0x18, 0x18);
 pub const LINE: Color32 = Color32::from_rgb(0x26, 0x26, 0x26);
 pub const DANGER: Color32 = Color32::from_rgb(0xe0, 0x70, 0x60);
 
+pub const ICON_RGBA: &[u8] = include_bytes!("../assets/icon64.rgba");
+
 pub fn icon() -> egui::IconData {
-    const N: usize = 64;
-    let mut rgba = vec![0u8; N * N * 4];
-    let chips = [(-8.0, -7.0), (7.0, -9.0), (9.0, 6.0), (-6.0, 9.0), (0.5, 0.5)];
-    for y in 0..N {
-        for x in 0..N {
-            let (fx, fy) = (x as f32 - 31.5, y as f32 - 31.5);
-            let q = (fx.abs() - 18.0).max(0.0).hypot((fy.abs() - 18.0).max(0.0)) - 13.0;
-            let bg = (0.5 - q).clamp(0.0, 1.0);
-            let d = fx.hypot(fy);
-            let cookie = (23.5 - d).clamp(0.0, 1.0);
-            let chip = chips
-                .iter()
-                .map(|(cx, cy)| (3.6 - (fx - cx).hypot(fy - cy)).clamp(0.0, 1.0))
-                .fold(0.0f32, f32::max);
-            let shade = 1.0 - (fx + fy).max(0.0) / 70.0;
-            let gold = [0xd4 as f32 * shade, 0xaf as f32 * shade, 0x37 as f32 * shade];
-            let dark = [0x14 as f32, 0x12 as f32, 0x0c as f32];
-            let mut c = [0x10 as f32, 0x10 as f32, 0x10 as f32];
-            for k in 0..3 {
-                let top = gold[k] * (1.0 - chip) + dark[k] * chip;
-                c[k] = c[k] * (1.0 - cookie) + top * cookie;
-            }
-            let i = (y * N + x) * 4;
-            rgba[i] = c[0] as u8;
-            rgba[i + 1] = c[1] as u8;
-            rgba[i + 2] = c[2] as u8;
-            rgba[i + 3] = (bg * 255.0) as u8;
-        }
-    }
     egui::IconData {
-        rgba,
-        width: N as u32,
-        height: N as u32,
+        rgba: ICON_RGBA.to_vec(),
+        width: 64,
+        height: 64,
     }
+}
+
+pub fn icon_image() -> egui::ColorImage {
+    egui::ColorImage::from_rgba_unmultiplied([64, 64], ICON_RGBA)
+}
+
+pub fn toggle(ui: &mut egui::Ui, on: &mut bool, label: &str) -> bool {
+    let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 32.0), Sense::click());
+    if resp.clicked() {
+        *on = !*on;
+    }
+    let t = ui.ctx().animate_bool(resp.id, *on);
+    let track = egui::Rect::from_min_size(pos2(rect.left(), rect.center().y - 10.0), vec2(38.0, 20.0));
+    let fill = Color32::from_rgb(0x2a, 0x2a, 0x2a).lerp_to_gamma(GOLD, t);
+    ui.painter().rect_filled(track, 10.0, fill);
+    let knob_x = track.left() + 10.0 + t * 18.0;
+    ui.painter().circle_filled(pos2(knob_x, track.center().y), 7.5, if *on { BG } else { MUTED });
+    let color = if resp.hovered() { GOLD_BRIGHT } else { TEXT };
+    ui.painter().text(pos2(track.right() + 12.0, rect.center().y), Align2::LEFT_CENTER, label, FontId::proportional(14.0), color);
+    resp.clicked()
 }

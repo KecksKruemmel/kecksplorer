@@ -6,6 +6,7 @@ use crate::fsops::data_dir;
 pub enum ViewMode {
     List,
     Grid,
+    Map,
 }
 
 pub struct Settings {

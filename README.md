@@ -1,112 +1,158 @@
 <div align="center">
 
-<img src="assets/logo.svg" width="96" alt="Kecksplorer Logo">
+<img src="assets/icon.png" width="128" alt="Kecksplorer">
 
 # Kecksplorer
 
 **Der Datei-Explorer, der nicht auf sich warten lässt.**
 
-Schnell, dunkel, aus Rust gebaut. Findet jede Datei auf deinem PC, während du noch tippst.
+Findet jede Datei auf deinem PC, während du noch tippst. Zeigt dir, was deine Platte voll macht.<br>
+Benennt hundert Fotos auf einmal um. Öffnet ZIPs wie Ordner. Aus Rust gebaut, ohne Rahmen, in Schwarz und Gold.
 
 ![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011-0c0c0c?style=flat-square&logo=windows&logoColor=d4af37)
 ![Rust](https://img.shields.io/badge/Rust-egui-0c0c0c?style=flat-square&logo=rust&logoColor=d4af37)
 ![Lizenz](https://img.shields.io/badge/Lizenz-MIT-0c0c0c?style=flat-square&labelColor=0c0c0c&color=d4af37)
 ![Telemetrie](https://img.shields.io/badge/Telemetrie-keine-0c0c0c?style=flat-square&labelColor=0c0c0c&color=d4af37)
+![Adminrechte](https://img.shields.io/badge/Adminrechte-nicht%20n%C3%B6tig-0c0c0c?style=flat-square&labelColor=0c0c0c&color=d4af37)
 
-<img src="assets/kacheln.png" alt="Kachelansicht mit Vorschau" width="900">
+**Deutsch** · [English](README.en.md)
+
+<a href="../../releases/latest"><b>Herunterladen</b></a> · <a href="#funktionen">Funktionen</a> · <a href="#vergleich">Vergleich</a> · <a href="#tastenkürzel">Tastenkürzel</a>
+
+<br>
+
+<img src="assets/demo.gif" alt="Kecksplorer in Aktion" width="900">
 
 </div>
 
-## Warum noch ein Explorer?
+## Gemessen, nicht geschätzt
 
-Der Windows-Explorer braucht für eine Suche gern mal eine halbe Minute. Kecksplorer legt beim ersten Start einen eigenen Index an und sucht danach über **2 Millionen Dateien in rund 30 Millisekunden**. Ohne Adminrechte, ohne Hintergrunddienst, ohne dass irgendetwas dein Gerät verlässt.
+| | |
+|---|---|
+| **10 bis 31 ms** | für eine Suche über **2.035.432 Dateien** |
+| **63 s** | für den ersten Index, mit niedriger Priorität im Hintergrund |
+| **≈ 65 MB** | Arbeitsspeicher, Index für das ganze Laufwerk inklusive |
+| **6 MB** | die ganze App, eine einzige Datei |
+| **0** | Anfragen ins Internet |
 
-Der Index läuft mit niedriger Priorität für CPU und Festplatte. Du kannst nebenbei spielen.
+Gemessen auf dem Entwicklungs-PC mit Windows 11.
 
 ## Funktionen
 
-**Suchen**
-- Sofort-Suche über alle Laufwerke, Ergebnisse erscheinen beim Tippen
-- Filter: `ext:png`, `ext:jpg,png,webp`, `typ:ordner`, mehrere Wörter gleichzeitig
-- Umschalten zwischen *überall* und *nur in diesem Ordner*
-- Befehlspalette mit `Strg+P`: zu jedem Ordner springen, auch zu Favoriten und zuletzt besuchten
-
-**Ansehen**
-- Liste oder Kacheln mit echten Vorschaubildern von Windows (Fotos, Videos, PDFs)
-- Vorschau-Leiste mit Bild, Dateiinfos und den ersten Zeilen von Text- und Code-Dateien
-- Klickbare Pfadleiste, Tabs, natürliche Sortierung (`Clip2` vor `Clip10`)
-- Laufwerke als Karten mit Speicherbalken
-
-**Arbeiten**
-- Mehrfachauswahl mit `Strg` und `Umschalt`
-- Kopieren, Ausschneiden, Einfügen, auch hin und her mit dem Windows-Explorer
-- Dateien ins Fenster ziehen zum Kopieren, mit `Umschalt` zum Verschieben
-- Umbenennen, neuer Ordner, Papierkorb, Öffnen mit, Eigenschaften, Terminal im Ordner
-- Netzwerkfreigaben direkt über `\\server\freigabe`, langsame Laufwerke frieren das Fenster nicht ein
-
 <table>
 <tr>
-<td><img src="assets/suche.png" alt="Suche"></td>
-<td><img src="assets/vorschau.png" alt="Liste mit Code-Vorschau"></td>
+<td width="50%" valign="top">
+
+### Sofort-Suche
+Eigener Index statt Windows-Suche. Ergebnisse erscheinen beim Tippen, über alle Laufwerke oder nur im aktuellen Ordner. Filter wie `ext:png`, `ext:jpg,webp` oder `typ:ordner`. Treffer werden hervorgehoben.
+
+</td>
+<td width="50%"><img src="assets/suche.png" alt="Suche"></td>
 </tr>
 <tr>
-<td align="center">Suche mit Filter</td>
-<td align="center">Vorschau für Code</td>
+<td width="50%"><img src="assets/karte.png" alt="Speicher-Karte"></td>
+<td width="50%" valign="top">
+
+### Speicher-Karte
+Ein Klick, und du siehst, wo dein Platz hin ist. Jeder Ordner wird so groß gezeichnet, wie er auf der Platte ist, mit seinen Unterordnern darin. Klick auf ein Feld, und du bist drin. `Strg+3`
+
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+
+### Massen-Umbenennen
+Viele Dateien markieren, `F2` drücken. Suchen und Ersetzen, laufende Nummern, Änderungsdatum. Die Vorschau zeigt jeden neuen Namen, bevor etwas passiert, und warnt bei doppelten Namen. Selbst Tauschen (`a` zu `b`, `b` zu `a`) klappt.
+
+</td>
+<td width="50%"><img src="assets/umbenennen.png" alt="Massen-Umbenennen"></td>
+</tr>
+<tr>
+<td width="50%"><img src="assets/archiv.png" alt="ZIP wie einen Ordner öffnen"></td>
+<td width="50%" valign="top">
+
+### ZIP und Archive
+Archive öffnen sich wie Ordner, mit allen Unterordnern. Dateien darin startest du mit Doppelklick. Rechtsklick packt alles Markierte in eine ZIP oder entpackt hier oder in einen eigenen Ordner. Nutzt das `tar` von Windows, keine Zusatzsoftware.
+
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+
+### Explorer ersetzen
+Ein Schalter in den Einstellungen, und Doppelklicks auf Ordner, `Win+E` und „Ordner öffnen“ aus anderen Programmen landen im Kecksplorer. Ausschalten stellt den Windows-Explorer sofort wieder her. Beim Deinstallieren passiert das automatisch.
+
+</td>
+<td width="50%"><img src="assets/einstellungen.png" alt="Einstellungen"></td>
+</tr>
+<tr>
+<td width="50%"><img src="assets/kacheln.png" alt="Kacheln mit Vorschau"></td>
+<td width="50%" valign="top">
+
+### Kacheln und Vorschau
+Echte Vorschaubilder von Windows für Fotos, Videos und PDFs. Die Vorschau-Leiste zeigt Bilder groß, Dateiinfos und die ersten Zeilen von Text und Code.
+
+</td>
 </tr>
 </table>
 
+**Außerdem:** Tabs in der Titelleiste · Befehlspalette mit `Strg+P` · klickbare Pfadleiste · Favoriten und Verlauf · natürliche Sortierung (`Clip2` vor `Clip10`) · Kopieren und Einfügen auch mit dem Windows-Explorer · Drag and Drop · Papierkorb · Netzwerkfreigaben über `\\server\freigabe`, ohne dass langsame Laufwerke das Fenster einfrieren · Laufwerke als Karten mit Füllstand
+
 <img src="assets/dieser-pc.png" alt="Dieser PC" width="100%">
+
+## Vergleich
+
+| | Kecksplorer | Windows-Explorer |
+|---|:---:|:---:|
+| Dateisuche über das ganze Laufwerk | **Millisekunden**, eigener Index | Windows-Suchindex, außerhalb davon Live-Suche |
+| Ordnergrößen sehen | **Speicher-Karte** | nur einzeln über *Eigenschaften* |
+| Massen-Umbenennen | **Muster, Nummern, Datum, Vorschau** | nur `Name (1)`, `Name (2)` |
+| Zu einem Ordner springen | **`Strg+P`** | Pfad eintippen |
+| Archive wie Ordner öffnen | ja | ZIP |
+| Tabs | ja | ja |
+| Vorschau für Code und Text | ja | teilweise |
+| Läuft ohne Installation | ja, eine Datei | eingebaut |
+| Quelltext offen | MIT | nein |
+
+Kecksplorer ersetzt den Windows-Explorer nur, wenn du es einschaltest. Papierkorb, Systemsteuerung und andere Systemordner öffnet weiter Windows.
 
 ## Installieren
 
 <img src="assets/installer.png" alt="Installer" width="420" align="right">
 
-1. Unter [Releases](../../releases/latest) die Datei `Kecksplorer-Setup-0.1.0.exe` laden.
-2. Starten, Optionen wählen, *Installieren* klicken. Fertig.
+1. Unter [Releases](../../releases/latest) die Datei `Kecksplorer-Setup-0.2.0.exe` laden.
+2. Starten, Optionen wählen, *Installieren* klicken.
 
-Der Installer braucht **keine Adminrechte** und installiert nur für dein Benutzerkonto. Auf Wunsch legt er an:
+Der Installer braucht **keine Adminrechte** und installiert nur für dein Benutzerkonto. Danach findest du Kecksplorer in der Windows-Suche und im Startmenü. Auf Wunsch kommt eine Verknüpfung auf den Desktop und *Mit Kecksplorer öffnen* in den Rechtsklick auf Ordner und Laufwerke.
 
-- einen Eintrag im Startmenü
-- eine Verknüpfung auf dem Desktop
-- *Mit Kecksplorer öffnen* im Rechtsklick auf Ordner, Laufwerke und Ordnerhintergründe
-
-Entfernen geht ganz normal über *Einstellungen → Apps*. Lieber ohne Installation? Dann einfach `kecksplorer-0.1.0-portable.exe` laden und starten.
+Entfernen geht über *Einstellungen → Apps*. Lieber ohne Installation? `kecksplorer-0.2.0-portable.exe` laden und starten.
 
 Beide Dateien sind nicht signiert. Windows SmartScreen fragt deshalb beim ersten Start nach: *Weitere Informationen → Trotzdem ausführen*.
 
 <br clear="right">
 
-Für Skripte und Paketmanager:
+Für Skripte:
 
 ```
-Kecksplorer-Setup-0.1.0.exe --silent
+Kecksplorer-Setup-0.2.0.exe --silent
 uninstall.exe --uninstall --silent [--remove-data]
 ```
 
 ## Tastenkürzel
 
-| Taste | Aktion |
-|---|---|
-| `Strg+F` | Suchen |
-| `Strg+P` | Zu Ordner springen |
-| `Strg+L` | Pfad eintippen |
-| `Strg+T` / `Strg+W` | Tab öffnen / schließen |
-| `Strg+Tab` | Nächster Tab |
-| `Strg+1` / `Strg+2` | Liste / Kacheln |
-| `Alt+P` | Vorschau ein / aus |
-| `Alt+←` / `Alt+→` / `Alt+↑` | Zurück / Vor / Hoch |
-| `Rücktaste` | Hoch |
-| `Strg+A` | Alles auswählen |
-| `Strg+C` / `Strg+X` / `Strg+V` | Kopieren / Ausschneiden / Einfügen |
-| `F2` | Umbenennen |
-| `Entf` | In den Papierkorb |
-| `Strg+Umschalt+N` | Neuer Ordner |
-| `Alt+Enter` | Eigenschaften |
-| `F5` | Neu laden |
-| `Strg+H` | Versteckte Dateien |
-| Buchstaben tippen | Zur passenden Datei springen |
+| Taste | Aktion | Taste | Aktion |
+|---|---|---|---|
+| `Strg+F` | Suchen | `Strg+C` / `X` / `V` | Kopieren / Ausschneiden / Einfügen |
+| `Strg+P` | Zu Ordner springen | `F2` | Umbenennen, bei mehreren Massen-Umbenennen |
+| `Strg+L` | Pfad eintippen | `Entf` | In den Papierkorb |
+| `Strg+T` / `Strg+W` | Tab öffnen / schließen | `Strg+Umschalt+N` | Neuer Ordner |
+| `Strg+Tab` | Nächster Tab | `Alt+Enter` | Eigenschaften |
+| `Strg+1` / `2` / `3` | Liste / Kacheln / Speicher-Karte | `F5` | Neu laden |
+| `Alt+P` | Vorschau ein / aus | `Strg+H` | Versteckte Dateien |
+| `Alt+←` / `→` / `↑` | Zurück / Vor / Hoch | `Strg+A` | Alles auswählen |
+| `Rücktaste` | Hoch | Buchstaben | Zur passenden Datei springen |
 
-Die Maustasten Zurück und Vor funktionieren auch.
+Die Maustasten Zurück und Vor funktionieren auch. Doppelklick auf die Titelleiste maximiert das Fenster.
 
 ## Selbst bauen
 
@@ -119,21 +165,26 @@ cargo build --release -p kecksplorer
 cargo build --release -p kecksplorer-setup
 ```
 
-Danach liegen unter `target/release/` die App `kecksplorer.exe` und der Installer `kecksplorer-setup.exe`, der die App gleich mit einbettet. Tests laufen mit `cargo test`.
+Unter `target/release/` liegen dann `kecksplorer.exe` und `kecksplorer-setup.exe`, das die App gleich mit einbettet. Tests laufen mit `cargo test`.
 
-Kecksplorer lässt sich mit einem Pfad starten, zum Beispiel `kecksplorer.exe D:\Fotos`.
-
-### Aufbau
+<details>
+<summary><b>Aufbau</b></summary>
 
 | Datei | Inhalt |
 |---|---|
 | `src/index.rs` | Datei-Index, parallele Suche, Filter |
+| `src/treemap.rs` | Ordnergrößen und Speicher-Karte |
+| `src/bulk.rs` | Massen-Umbenennen mit Prüfung auf Konflikte |
+| `src/archive.rs` | Archive lesen, packen, entpacken |
+| `src/explorer.rs` | Explorer ersetzen und wiederherstellen |
 | `src/app.rs` | Tabs, Auswahl, Tastatur, Hintergrund-Aufgaben |
-| `src/ui.rs` | Oberfläche: Liste, Kacheln, Vorschau, Palette |
+| `src/ui.rs`, `src/tools.rs` | Oberfläche |
+| `src/window.rs` | Eigene Titelleiste, Ecken, Größe ändern |
 | `src/shell.rs` | Vorschaubilder und Symbole über die Windows-Shell |
 | `src/fsops.rs` | Kopieren, Papierkorb, Laufwerke, Eigenschaften |
-| `src/clipboard.rs` | Zwischenablage im Explorer-Format |
 | `installer/` | Setup und Deinstallation |
+
+</details>
 
 ## Datenschutz
 
@@ -141,11 +192,9 @@ Kecksplorer schickt nichts ins Internet. Kein Konto, keine Statistiken, keine Up
 
 ## Geplant
 
-- Ordnergrößen und Speicher-Karte
 - Duplikate finden
-- Massen-Umbenennen mit Vorschau
-- Archive wie Ordner öffnen
-- Optional als Standard für `Win+E`
+- Zwei Ordner nebeneinander
+- Eigene Farbschemata
 - Paket für winget
 
 ## Lizenz

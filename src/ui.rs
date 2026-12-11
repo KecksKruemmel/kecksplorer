@@ -21,13 +21,12 @@ const THUMB: f32 = 96.0;
 impl App {
     pub fn draw(&mut self, ui: &mut egui::Ui) {
         let ctx = ui.ctx().clone();
-        egui::Panel::top("top")
-            .frame(egui::Frame::new().fill(theme::BG).inner_margin(Margin::symmetric(10, 6)))
-            .show(ui, |ui| {
-                self.tab_bar(ui);
-                ui.add_space(6.0);
-                self.toolbar(ui);
-            });
+        egui::Panel::top("title")
+            .frame(egui::Frame::new().fill(theme::BG).inner_margin(Margin { left: 10, right: 0, top: 0, bottom: 0 }))
+            .show(ui, |ui| self.title_bar(ui));
+        egui::Panel::top("tools")
+            .frame(egui::Frame::new().fill(theme::CARD).inner_margin(Margin::symmetric(10, 7)).stroke(Stroke::new(1.0, theme::LINE)))
+            .show(ui, |ui| self.toolbar(ui));
         egui::Panel::bottom("status")
             .frame(egui::Frame::new().fill(theme::BG).inner_margin(Margin::symmetric(12, 5)))
             .show(ui, |ui| self.status_bar(ui));
@@ -50,6 +49,8 @@ impl App {
                     self.results_list(ui);
                 } else if self.cur().path.is_none() {
                     self.this_pc(ui);
+                } else if self.settings.view == ViewMode::Map {
+                    self.map_view(ui);
                 } else if self.settings.view == ViewMode::Grid {
                     self.grid(ui);
                 } else {
@@ -59,23 +60,26 @@ impl App {
             });
         self.palette_window(&ctx);
         self.dialogs(&ctx);
+        self.tool_windows(&ctx);
     }
 
-    fn tab_bar(&mut self, ui: &mut egui::Ui) {
+    fn title_bar(&mut self, ui: &mut egui::Ui) {
         let ctx = ui.ctx().clone();
         ui.horizontal(|ui| {
+            ui.set_height(38.0);
             ui.spacing_mut().item_spacing.x = 4.0;
+            ui.add(egui::Image::new(&self.logo).fit_to_exact_size(vec2(20.0, 20.0)));
+            ui.add_space(6.0);
             let mut close = None;
             for i in 0..self.tabs.len() {
                 let active = i == self.current;
                 let title = truncate(&self.tabs[i].title(), 22);
-                let fill = if active { theme::PANEL } else { theme::BG };
-                let stroke = if active { Stroke::new(1.0, theme::GOLD_DIM) } else { Stroke::new(1.0, theme::LINE) };
-                let resp = egui::Frame::new()
+                let (fill, stroke) = if active { (theme::CARD, Stroke::new(1.0, theme::LINE)) } else { (theme::BG, Stroke::NONE) };
+                let inner = egui::Frame::new()
                     .fill(fill)
                     .stroke(stroke)
-                    .corner_radius(CornerRadius { nw: 7, ne: 7, sw: 0, se: 0 })
-                    .inner_margin(Margin { left: 10, right: 4, top: 4, bottom: 4 })
+                    .corner_radius(CornerRadius { nw: 8, ne: 8, sw: 0, se: 0 })
+                    .inner_margin(Margin { left: 12, right: 6, top: 7, bottom: 7 })
                     .show(ui, |ui| {
                         ui.horizontal(|ui| {
                             let color = if active { theme::GOLD } else { theme::MUTED };
@@ -90,10 +94,19 @@ impl App {
                                 close = Some(i);
                             }
                         });
-                    })
-                    .response;
-                if resp.interact(Sense::click()).clicked() {
+                    });
+                let resp = inner.response.interact(Sense::click());
+                if active {
+                    let r = inner.response.rect;
+                    ui.painter().line_segment([pos2(r.left() + 10.0, r.top() + 1.0), pos2(r.right() - 10.0, r.top() + 1.0)], Stroke::new(2.0, theme::GOLD));
+                } else if resp.hovered() {
+                    ui.painter().rect_filled(inner.response.rect.shrink(2.0), 6.0, theme::ROW_HOVER);
+                }
+                if resp.clicked() {
                     self.current = i;
+                }
+                if resp.middle_clicked() {
+                    close = Some(i);
                 }
             }
             ui.add_space(2.0);
@@ -104,6 +117,15 @@ impl App {
             if let Some(i) = close {
                 self.close_tab(i);
             }
+            let rest = ui.available_width() - 3.0 * 44.0 - 44.0;
+            crate::window::drag_area(ui, rest);
+            let (r, resp) = ui.allocate_exact_size(vec2(40.0, 38.0), Sense::click());
+            let c = if resp.hovered() || self.settings_open { theme::GOLD } else { theme::MUTED };
+            icons::paint(ui.painter(), Rect::from_center_size(r.center(), Vec2::splat(20.0)), Icon::Settings, c);
+            if resp.on_hover_text("Einstellungen").clicked() {
+                self.settings_open = !self.settings_open;
+            }
+            crate::window::caption_buttons(ui);
         });
     }
 
@@ -129,13 +151,13 @@ impl App {
             }
             ui.add_space(4.0);
 
-            let right_w = 300.0 + 3.0 * 34.0;
+            let right_w = 300.0 + 4.0 * 34.0;
             let addr_w = (ui.available_width() - right_w).max(160.0);
             self.address_bar(ui, addr_w);
             ui.add_space(6.0);
             self.search_box(ui);
 
-            for (mode, icon, tip) in [(ViewMode::List, Icon::List, "Liste (Strg+1)"), (ViewMode::Grid, Icon::Grid, "Kacheln (Strg+2)")] {
+            for (mode, icon, tip) in [(ViewMode::List, Icon::List, "Liste (Strg+1)"), (ViewMode::Grid, Icon::Grid, "Kacheln (Strg+2)"), (ViewMode::Map, Icon::Map, "Speicher-Karte (Strg+3)")] {
                 let on = self.settings.view == mode;
                 if icons::button(ui, icon, on, true, tip) {
                     self.settings.view = mode;
@@ -274,8 +296,7 @@ impl App {
     fn sidebar(&mut self, ui: &mut egui::Ui) {
         let ctx = ui.ctx().clone();
         ui.horizontal(|ui| {
-            let (r, _) = ui.allocate_exact_size(vec2(26.0, 26.0), Sense::hover());
-            icons::paint(ui.painter(), r, Icon::Cookie, theme::GOLD);
+            ui.add(egui::Image::new(&self.logo).fit_to_exact_size(vec2(26.0, 26.0)));
             ui.label(RichText::new("Kecksplorer").size(17.0).strong().color(theme::GOLD));
         });
         ui.add_space(10.0);
@@ -488,7 +509,7 @@ impl App {
                         let selected = tab.selection.contains(&item.path);
                         let focused = tab.cursor == Some(row);
                         paint_row_bg(ui, rect, selected, focused, r.hovered(), row);
-                        let icon = self.icon_for(&ctx, &item.path, item.is_dir);
+                        let icon = if item.is_dir { None } else { self.icon_for(&ctx, &item.path, false) };
                         let p = ui.painter_at(rect);
                         let name_rect = Rect::from_min_max(rect.min, pos2(rect.left() + cols[0] - 8.0, rect.bottom()));
                         draw_icon(&ui.painter_at(name_rect), icon.as_ref(), pos2(rect.left() + 10.0, rect.center().y), 18.0, item.is_dir);
@@ -732,7 +753,7 @@ impl App {
                     let (rect, r) = ui.allocate_exact_size(vec2(total_w, row_h), Sense::click());
                     let selected = self.result_selected == Some(row);
                     paint_row_bg(ui, rect, selected, selected, r.hovered(), row);
-                    let icon = self.icon_for(&ctx, &path, is_dir);
+                    let icon = if is_dir { None } else { self.icon_for(&ctx, &path, false) };
                     let p = ui.painter_at(rect);
                     draw_icon(&p, icon.as_ref(), pos2(rect.left() + 10.0, rect.center().y), 22.0, is_dir);
                     let name = file_name(&path);
@@ -773,7 +794,7 @@ impl App {
             let side = if has_text { 120.0 } else { w.min(280.0) };
             let (rect, _) = ui.allocate_exact_size(vec2(w, side), Sense::hover());
             ui.painter().rect_filled(rect, 12.0, theme::CARD);
-            let tex = self.thumb_for(&ctx, &path, 256).or_else(|| self.icon_for(&ctx, &path, is_dir));
+            let tex = self.thumb_for(&ctx, &path, 256).or_else(|| if is_dir { None } else { self.icon_for(&ctx, &path, false) });
             draw_fitted(ui, tex.as_ref(), rect.shrink(14.0), is_dir);
             ui.add_space(10.0);
             ui.label(RichText::new(file_name(&path)).size(15.0).strong().color(theme::TEXT));
@@ -993,6 +1014,24 @@ fn item_menu(ui: &mut egui::Ui, path: &Path, is_dir: bool, targets: Vec<PathBuf>
     if ui.button("Pfad kopieren").clicked() {
         a = Some(Action::CopyPath(targets.clone()));
     }
+    let in_archive = crate::archive::split(path).is_some_and(|(_, inner)| !inner.is_empty());
+    if path.parent().is_some() && !in_archive {
+        ui.separator();
+        if !multi && !is_dir && crate::archive::is_archive(path) {
+            if ui.button("Hier entpacken").clicked() {
+                a = Some(Action::Extract(p(), false));
+            }
+            if ui.button("In eigenen Ordner entpacken").clicked() {
+                a = Some(Action::Extract(p(), true));
+            }
+        }
+        if ui.button(format!("Als ZIP packen{suffix}")).clicked() {
+            a = Some(Action::Zip(targets.clone()));
+        }
+        if multi && ui.button(format!("Massen-Umbenennen{suffix}     F2")).clicked() {
+            a = Some(Action::BulkRename(targets.clone()));
+        }
+    }
     if is_dir && !multi {
         let label = if is_fav { "Aus Favoriten entfernen" } else { "Zu Favoriten" };
         if ui.button(label).clicked() {
@@ -1103,7 +1142,8 @@ fn draw_icon(painter: &egui::Painter, tex: Option<&TextureHandle>, left_center: 
         Some(t) => {
             painter.image(t.id(), rect, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
         }
-        None => icons::paint(painter, rect, if is_dir { Icon::Folder } else { Icon::File }, theme::GOLD_DIM),
+        None if is_dir => icons::folder_solid(painter, rect),
+        None => icons::paint(painter, rect, Icon::File, theme::GOLD_DIM),
     }
 }
 
@@ -1117,7 +1157,11 @@ fn draw_fitted(ui: &egui::Ui, tex: Option<&TextureHandle>, area: Rect, is_dir: b
         }
         None => {
             let r = Rect::from_center_size(area.center(), Vec2::splat(area.width().min(area.height()) * 0.5));
-            icons::paint(ui.painter(), r, if is_dir { Icon::Folder } else { Icon::File }, theme::GOLD_DIM);
+            if is_dir {
+                icons::folder_solid(ui.painter(), r);
+            } else {
+                icons::paint(ui.painter(), r, Icon::File, theme::GOLD_DIM);
+            }
         }
     }
 }
