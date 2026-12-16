@@ -169,12 +169,12 @@ Kexplorer ersetzt den Windows-Explorer nur, wenn du es einschaltest. Papierkorb,
 
 <img src="assets/installer.png" alt="Installer" width="420" align="right">
 
-1. Unter [Releases](../../releases/latest) die Datei `Kecksplorer-Setup-0.3.0.exe` laden.
+1. Unter [Releases](../../releases/latest) die Datei `Kexplorer-Setup-0.4.0.exe` laden.
 2. Starten, Optionen wählen, *Installieren* klicken.
 
 Der Installer braucht **keine Adminrechte** und installiert nur für dein Benutzerkonto. Danach findest du Kexplorer in der Windows-Suche und im Startmenü. Auf Wunsch kommt eine Verknüpfung auf den Desktop und *Mit Kexplorer öffnen* in den Rechtsklick auf Ordner und Laufwerke.
 
-Entfernen geht über *Einstellungen → Apps*. Lieber ohne Installation? `kecksplorer-0.3.0-portable.exe` laden und starten.
+Entfernen geht über *Einstellungen → Apps*. Lieber ohne Installation? `kexplorer-0.4.0-portable.exe` laden und starten.
 
 Beide Dateien sind nicht signiert. Windows SmartScreen fragt deshalb beim ersten Start nach: *Weitere Informationen → Trotzdem ausführen*.
 
@@ -183,7 +183,7 @@ Beide Dateien sind nicht signiert. Windows SmartScreen fragt deshalb beim ersten
 Für Skripte:
 
 ```
-Kecksplorer-Setup-0.3.0.exe --silent
+Kexplorer-Setup-0.4.0.exe --silent
 uninstall.exe --uninstall --silent [--remove-data]
 ```
 

@@ -1,0 +1,95 @@
+name: Release
+
+on:
+  push:
+    branches: ['ci/**']
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    env:
+      RUSTFLAGS: -C target-feature=+crt-static
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Bauen
+        shell: pwsh
+        run: |
+          rustup update stable --no-self-update
+          rustup default stable
+          cargo build --release --locked -p kexplorer
+          if ($LASTEXITCODE) { Write-Output "::error::App Build fehlgeschlagen"; exit 1 }
+          cargo build --release --locked -p kexplorer-setup
+          if ($LASTEXITCODE) { Write-Output "::error::Setup Build fehlgeschlagen"; exit 1 }
+
+      - name: Tests
+        shell: pwsh
+        run: |
+          $out = cargo test --release --locked -p kexplorer 2>&1 | Out-String
+          Write-Output $out
+          if ($LASTEXITCODE) {
+            $fails = ($out -split "`n" | Where-Object { $_ -match 'FAILED|panicked|error' } | Select-Object -First 15) -join '%0A'
+            Write-Output "::error::Tests: $fails"
+            exit 1
+          }
+
+      - name: Update von 0.3.0 testen
+        shell: pwsh
+        run: |
+          function Check($ok, $what) {
+            if ($ok) { Write-Output "::notice::OK $what" } else { Write-Output "::error::FEHLER $what"; $script:bad = $true }
+          }
+          function Setup($path) {
+            $p = Start-Process $path -ArgumentList '--silent' -PassThru
+            if (-not $p.WaitForExit(120000)) { $p.Kill(); Write-Output "::error::Timeout $path"; exit 1 }
+            return $p.ExitCode
+          }
+          $old = "$env:RUNNER_TEMP\old-setup.exe"
+          Invoke-WebRequest https://github.com/KecksKruemmel/kecksplorer/releases/download/v0.3.0/Kecksplorer-Setup-0.3.0.exe -OutFile $old
+          if ((Get-FileHash $old).Hash -ne '056EE29EA0DC545D88D80B0083526BA180ED8574DD7F7F892CA969BE1A929677') { Write-Output '::error::Hash 0.3.0'; exit 1 }
+          $L = $env:LOCALAPPDATA
+          $U = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall'
+          $S = 'HKCU:\Software\Classes\Directory\shell'
+          Check ((Setup $old) -eq 0) '0.3.0 installiert'
+          New-Item -ItemType Directory -Force "$L\Kecksplorer" | Out-Null
+          Set-Content "$L\Kecksplorer\settings.txt" "theme=2`nfav=C:\MeinFavorit"
+          New-Item -Force "$S\kecksplorer.open\command" -Value old | Out-Null
+          Set-Item $S -Value 'kecksplorer.open'
+          Check ((Setup "$PWD\target\release\kexplorer-setup.exe") -eq 0) '0.4.0 Setup Exitcode'
+          Check (Test-Path "$L\Programs\Kexplorer\kexplorer.exe") 'neue Exe da'
+          Check (-not (Test-Path "$L\Programs\Kecksplorer")) 'alter Programmordner weg'
+          Check ((Get-Content "$L\Kexplorer\settings.txt" -Raw) -match 'MeinFavorit') 'Favoriten uebernommen'
+          Check (Test-Path "$U\Kexplorer") 'neuer Eintrag unter Apps'
+          Check (-not (Test-Path "$U\Kecksplorer")) 'alter Eintrag unter Apps weg'
+          Check ((Get-Item $S).GetValue('') -eq 'kexplorer.open') 'Explorer ersetzen uebernommen'
+          Check (-not (Test-Path "$S\kecksplorer.open")) 'alter Verb weg'
+          if ($bad) { exit 1 }
+
+      - name: Dateien sammeln
+        shell: pwsh
+        run: |
+          $v = (Select-String -Path Cargo.toml -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
+          if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -ne "v$v") { Write-Output "::error::Tag passt nicht zu Version $v"; exit 1 }
+          New-Item -ItemType Directory dist | Out-Null
+          Copy-Item target\release\kexplorer-setup.exe "dist\Kexplorer-Setup-$v.exe"
+          Copy-Item target\release\kexplorer.exe "dist\kexplorer-$v-portable.exe"
+
+      - name: Release
+        if: github.ref_type == 'tag'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cat > notes.md <<'MD'
+          **Kecksplorer heißt jetzt Kexplorer.**
+
+          Einfach das neue Setup laufen lassen. Die alte Installation wird ersetzt, Favoriten, Einstellungen und "Explorer ersetzen" bleiben erhalten.
+
+          * `Kexplorer-Setup-*.exe`: Installer, keine Adminrechte nötig
+          * `kexplorer-*-portable.exe`: ohne Installation
+          MD
+          gh release create "$GITHUB_REF_NAME" dist/*.exe --verify-tag --title "Kexplorer ${GITHUB_REF_NAME#v}" --notes-file notes.md
