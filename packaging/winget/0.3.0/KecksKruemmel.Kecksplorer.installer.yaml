@@ -1,0 +1,28 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.10.0.schema.json
+
+PackageIdentifier: KecksKruemmel.Kecksplorer
+PackageVersion: 0.3.0
+InstallerType: exe
+Scope: user
+InstallModes:
+- interactive
+- silent
+InstallerSwitches:
+  Silent: --silent
+  SilentWithProgress: --silent
+UpgradeBehavior: install
+ProductCode: Kecksplorer
+ReleaseDate: '2026-12-11'
+Dependencies:
+  PackageDependencies:
+  - PackageIdentifier: Microsoft.VCRedist.2015+.x64
+AppsAndFeaturesEntries:
+- DisplayName: Kecksplorer
+  Publisher: KecksKruemmel
+  ProductCode: Kecksplorer
+Installers:
+- Architecture: x64
+  InstallerUrl: https://github.com/KecksKruemmel/kecksplorer/releases/download/v0.3.0/Kecksplorer-Setup-0.3.0.exe
+  InstallerSha256: 056EE29EA0DC545D88D80B0083526BA180ED8574DD7F7F892CA969BE1A929677
+ManifestType: installer
+ManifestVersion: 1.10.0
