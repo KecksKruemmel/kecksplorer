@@ -19,7 +19,7 @@ use eframe::egui::{self, Margin, RichText, Sense, Stroke, pos2, vec2};
 
 use install::Options;
 
-static PAYLOAD: &[u8] = include_bytes!(env!("KECKSPLORER_EXE"));
+static PAYLOAD: &[u8] = include_bytes!(env!("KEXPLORER_EXE"));
 
 enum Stage {
     Ask,
@@ -48,8 +48,8 @@ fn main() -> eframe::Result {
         };
         std::process::exit(if result.is_ok() { 0 } else { 1 });
     }
-    let shot = std::env::var("KECKSPLORER_SHOT").ok().map(|p| (std::path::PathBuf::from(p), 0, Arc::new(AtomicBool::new(false))));
-    let title = if uninstall { "Kecksplorer entfernen" } else { "Kecksplorer Setup" };
+    let shot = std::env::var("KEXPLORER_SHOT").ok().map(|p| (std::path::PathBuf::from(p), 0, Arc::new(AtomicBool::new(false))));
+    let title = if uninstall { "Kexplorer entfernen" } else { "Kexplorer Setup" };
     let mut viewport = egui::ViewportBuilder::default()
         .with_title(title)
         .with_icon(theme::icon())
@@ -144,7 +144,7 @@ impl Setup {
             ui.add(egui::Image::new(&self.logo).fit_to_exact_size(vec2(54.0, 54.0)));
             ui.add_space(8.0);
             ui.vertical(|ui| {
-                ui.label(RichText::new("Kecksplorer").size(26.0).strong().color(theme::gold()));
+                ui.label(RichText::new("Kexplorer").size(26.0).strong().color(theme::gold()));
                 ui.label(RichText::new(format!("Version {}", install::VERSION)).color(theme::muted()));
             });
         });
@@ -153,7 +153,7 @@ impl Setup {
     fn ask_install(&mut self, ui: &mut egui::Ui) {
         let ctx = ui.ctx().clone();
         let intro = if self.update {
-            "Kecksplorer ist schon installiert. Setup aktualisiert auf diese Version, deine Favoriten und der Index bleiben."
+            "Kexplorer ist schon installiert. Setup aktualisiert auf diese Version, deine Favoriten und der Index bleiben."
         } else {
             "Schneller Datei-Explorer mit Sofort-Suche. Wird nur für dich installiert, ohne Adminrechte."
         };
@@ -167,12 +167,12 @@ impl Setup {
             .show(ui, |ui| {
                 ui.set_width(ui.available_width());
                 ui.label(RichText::new("Zielordner").small().color(theme::muted()));
-                ui.label(RichText::new("%LOCALAPPDATA%\\Programs\\Kecksplorer").monospace().color(theme::text()));
+                ui.label(RichText::new("%LOCALAPPDATA%\\Programs\\Kexplorer").monospace().color(theme::text()));
             });
         ui.add_space(12.0);
         theme::toggle(ui, &mut self.opts.start_menu, "Eintrag im Startmenü");
         theme::toggle(ui, &mut self.opts.desktop, "Verknüpfung auf dem Desktop");
-        theme::toggle(ui, &mut self.opts.context_menu, "„Mit Kecksplorer öffnen“ im Rechtsklick auf Ordner");
+        theme::toggle(ui, &mut self.opts.context_menu, "„Mit Kexplorer öffnen“ im Rechtsklick auf Ordner");
         theme::toggle(ui, &mut self.opts.launch, "Nach der Installation starten");
 
         ui.with_layout(egui::Layout::bottom_up(egui::Align::RIGHT), |ui| {
@@ -193,7 +193,7 @@ impl Setup {
 
     fn ask_uninstall(&mut self, ui: &mut egui::Ui) {
         let ctx = ui.ctx().clone();
-        ui.label(RichText::new("Kecksplorer wird von diesem PC entfernt: Programm, Verknüpfungen und Kontextmenü.").size(14.0).color(theme::text()));
+        ui.label(RichText::new("Kexplorer wird von diesem PC entfernt: Programm, Verknüpfungen und Kontextmenü.").size(14.0).color(theme::text()));
         ui.add_space(14.0);
         theme::toggle(ui, &mut self.remove_data, "Auch Favoriten, Einstellungen und Suchindex löschen");
         ui.with_layout(egui::Layout::bottom_up(egui::Align::RIGHT), |ui| {
@@ -221,7 +221,7 @@ impl Setup {
                     ui.painter().circle_filled(r.center(), 16.0, theme::gold());
                     let p = |x: f32, y: f32| pos2(r.left() + x * r.width(), r.top() + y * r.height());
                     ui.painter().line(vec![p(0.3, 0.52), p(0.45, 0.66), p(0.72, 0.36)], Stroke::new(3.0, theme::bg()));
-                    let text = if self.uninstall { "Kecksplorer wurde entfernt." } else { "Fertig! Kecksplorer ist installiert." };
+                    let text = if self.uninstall { "Kexplorer wurde entfernt." } else { "Fertig! Kexplorer ist installiert." };
                     ui.label(RichText::new(text).size(17.0).color(theme::text()));
                 });
                 if !self.uninstall {

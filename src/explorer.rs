@@ -9,7 +9,8 @@ use windows_sys::Win32::System::Registry::{
 };
 use windows_sys::Win32::UI::Shell::{SHCNE_ASSOCCHANGED, SHCNF_IDLIST, SHChangeNotify};
 
-const VERB: &str = "kecksplorer.open";
+const VERB: &str = "kexplorer.open";
+const OLD_VERB: &str = "kecksplorer.open";
 const SHELLS: [&str; 2] = ["Software\\Classes\\Directory\\shell", "Software\\Classes\\Drive\\shell"];
 const WIN_E: &str = "Software\\Classes\\CLSID\\{52205fd8-5dfb-447d-801a-d0b52f2e83e1}";
 
@@ -21,7 +22,7 @@ pub fn enable(exe: &Path) {
     let exe = exe.display().to_string();
     for shell in SHELLS {
         let verb = format!("{shell}\\{VERB}");
-        set_str(&verb, "", "Mit Kecksplorer öffnen");
+        set_str(&verb, "", "Mit Kexplorer öffnen");
         set_str(&verb, "Icon", &exe);
         set_str(&format!("{verb}\\command"), "", &format!("\"{exe}\" \"%1\""));
         set_str(shell, "", VERB);
@@ -41,6 +42,16 @@ pub fn disable() {
     }
     delete_tree(WIN_E);
     notify();
+}
+
+pub fn migrate(exe: &Path) {
+    let was = get_str(SHELLS[0], "").as_deref() == Some(OLD_VERB);
+    for shell in SHELLS {
+        delete_tree(&format!("{shell}\\{OLD_VERB}"));
+    }
+    if was {
+        enable(exe);
+    }
 }
 
 fn notify() {
@@ -124,9 +135,9 @@ mod tests {
     #[ignore]
     fn enable_and_disable_roundtrip() {
         assert!(!is_enabled());
-        enable(Path::new("C:\\Test\\kecksplorer.exe"));
+        enable(Path::new("C:\\Test\\kexplorer.exe"));
         assert!(is_enabled());
-        assert_eq!(get_str(&format!("{}\\{VERB}\\command", SHELLS[1]), "").as_deref(), Some("\"C:\\Test\\kecksplorer.exe\" \"%1\""));
+        assert_eq!(get_str(&format!("{}\\{VERB}\\command", SHELLS[1]), "").as_deref(), Some("\"C:\\Test\\kexplorer.exe\" \"%1\""));
         assert_eq!(get_str(&format!("{WIN_E}\\shell\\opennewwindow\\command"), "DelegateExecute").as_deref(), Some(""));
         disable();
         assert!(!is_enabled());

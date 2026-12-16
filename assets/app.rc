@@ -1,4 +1,4 @@
-1 ICON "kecksplorer.ico"
+1 ICON "kexplorer.ico"
 1 24 "app.manifest"
 1 VERSIONINFO
 FILEVERSION 0,3,0,0
@@ -14,12 +14,12 @@ BEGIN
     BLOCK "040704b0"
     BEGIN
       VALUE "CompanyName", "KecksKruemmel"
-      VALUE "FileDescription", "Kecksplorer"
+      VALUE "FileDescription", "Kexplorer"
       VALUE "FileVersion", "0.3.0"
-      VALUE "InternalName", "Kecksplorer"
+      VALUE "InternalName", "Kexplorer"
       VALUE "LegalCopyright", "MIT License"
-      VALUE "OriginalFilename", "kecksplorer.exe"
-      VALUE "ProductName", "Kecksplorer"
+      VALUE "OriginalFilename", "kexplorer.exe"
+      VALUE "ProductName", "Kexplorer"
       VALUE "ProductVersion", "0.3.0"
     END
   END

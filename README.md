@@ -1,8 +1,8 @@
 <div align="center">
 
-<img src="assets/icon.png" width="128" alt="Kecksplorer">
+<img src="assets/icon.png" width="128" alt="Kexplorer">
 
-# Kecksplorer
+# Kexplorer
 
 **Der Datei-Explorer, der nicht auf sich warten lässt.**
 
@@ -22,7 +22,7 @@ Aus Rust gebaut, ohne Rahmen, in Schwarz und Gold oder einer von vier anderen Fa
 
 <br>
 
-<img src="assets/demo.gif" alt="Kecksplorer in Aktion" width="900">
+<img src="assets/demo.gif" alt="Kexplorer in Aktion" width="900">
 
 </div>
 
@@ -81,7 +81,7 @@ Archive öffnen sich wie Ordner, mit allen Unterordnern. Dateien darin startest 
 <td width="50%" valign="top">
 
 ### Explorer ersetzen
-Ein Schalter in den Einstellungen, und Doppelklicks auf Ordner, `Win+E` und „Ordner öffnen“ aus anderen Programmen landen im Kecksplorer. Ausschalten stellt den Windows-Explorer sofort wieder her. Beim Deinstallieren passiert das automatisch.
+Ein Schalter in den Einstellungen, und Doppelklicks auf Ordner, `Win+E` und „Ordner öffnen“ aus anderen Programmen landen im Kexplorer. Ausschalten stellt den Windows-Explorer sofort wieder her. Beim Deinstallieren passiert das automatisch.
 
 </td>
 <td width="50%"><img src="assets/einstellungen.png" alt="Einstellungen"></td>
@@ -148,7 +148,7 @@ Echte Vorschaubilder von Windows für Fotos, Videos und PDFs. Die Vorschau-Leist
 
 ## Vergleich
 
-| | Kecksplorer | Windows-Explorer |
+| | Kexplorer | Windows-Explorer |
 |---|:---:|:---:|
 | Dateisuche über das ganze Laufwerk | **Millisekunden**, eigener Index | Windows-Suchindex, außerhalb davon Live-Suche |
 | Ordnergrößen sehen | **in der Liste und als Karte** | nur einzeln über *Eigenschaften* |
@@ -163,7 +163,7 @@ Echte Vorschaubilder von Windows für Fotos, Videos und PDFs. Die Vorschau-Leist
 | Läuft ohne Installation | ja, eine Datei | eingebaut |
 | Quelltext offen | MIT | nein |
 
-Kecksplorer ersetzt den Windows-Explorer nur, wenn du es einschaltest. Papierkorb, Systemsteuerung und andere Systemordner öffnet weiter Windows.
+Kexplorer ersetzt den Windows-Explorer nur, wenn du es einschaltest. Papierkorb, Systemsteuerung und andere Systemordner öffnet weiter Windows.
 
 ## Installieren
 
@@ -172,7 +172,7 @@ Kecksplorer ersetzt den Windows-Explorer nur, wenn du es einschaltest. Papierkor
 1. Unter [Releases](../../releases/latest) die Datei `Kecksplorer-Setup-0.3.0.exe` laden.
 2. Starten, Optionen wählen, *Installieren* klicken.
 
-Der Installer braucht **keine Adminrechte** und installiert nur für dein Benutzerkonto. Danach findest du Kecksplorer in der Windows-Suche und im Startmenü. Auf Wunsch kommt eine Verknüpfung auf den Desktop und *Mit Kecksplorer öffnen* in den Rechtsklick auf Ordner und Laufwerke.
+Der Installer braucht **keine Adminrechte** und installiert nur für dein Benutzerkonto. Danach findest du Kexplorer in der Windows-Suche und im Startmenü. Auf Wunsch kommt eine Verknüpfung auf den Desktop und *Mit Kexplorer öffnen* in den Rechtsklick auf Ordner und Laufwerke.
 
 Entfernen geht über *Einstellungen → Apps*. Lieber ohne Installation? `kecksplorer-0.3.0-portable.exe` laden und starten.
 
@@ -212,11 +212,11 @@ Voraussetzungen: [Rust](https://rustup.rs) und die *Visual Studio Build Tools* m
 ```
 git clone https://github.com/KecksKruemmel/kecksplorer
 cd kecksplorer
-cargo build --release -p kecksplorer
-cargo build --release -p kecksplorer-setup
+cargo build --release -p kexplorer
+cargo build --release -p kexplorer-setup
 ```
 
-Unter `target/release/` liegen dann `kecksplorer.exe` und `kecksplorer-setup.exe`, das die App gleich mit einbettet. Tests laufen mit `cargo test`.
+Unter `target/release/` liegen dann `kexplorer.exe` und `kexplorer-setup.exe`, das die App gleich mit einbettet. Tests laufen mit `cargo test`.
 
 <details>
 <summary><b>Aufbau</b></summary>
@@ -243,7 +243,7 @@ Unter `target/release/` liegen dann `kecksplorer.exe` und `kecksplorer-setup.exe
 
 ## Datenschutz
 
-Kecksplorer schickt nichts ins Internet. Kein Konto, keine Statistiken. Die Update-Prüfung ist aus, bis du sie in den Einstellungen einschaltest. Dann fragt Kecksplorer beim Start einmal github.com nach der neuesten Version, sonst nichts. Index, Favoriten und Einstellungen liegen in `%LOCALAPPDATA%\Kecksplorer` und lassen sich jederzeit löschen.
+Kexplorer schickt nichts ins Internet. Kein Konto, keine Statistiken. Die Update-Prüfung ist aus, bis du sie in den Einstellungen einschaltest. Dann fragt Kexplorer beim Start einmal github.com nach der neuesten Version, sonst nichts. Index, Favoriten und Einstellungen liegen in `%LOCALAPPDATA%\Kexplorer` und lassen sich jederzeit löschen.
 
 ## Geplant
 

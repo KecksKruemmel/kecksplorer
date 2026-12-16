@@ -26,8 +26,13 @@ use std::path::PathBuf;
 fn main() -> eframe::Result {
     let start = std::env::args_os().nth(1).map(PathBuf::from);
     let shot = app::Shot::from_env();
+    if shot.is_none()
+        && let Ok(exe) = std::env::current_exe()
+    {
+        explorer::migrate(&exe);
+    }
     let mut viewport = egui::ViewportBuilder::default()
-        .with_title("Kecksplorer")
+        .with_title("Kexplorer")
         .with_icon(theme::icon())
         .with_decorations(false)
         .with_inner_size([1280.0, 800.0])
@@ -43,7 +48,7 @@ fn main() -> eframe::Result {
         ..Default::default()
     };
     eframe::run_native(
-        "Kecksplorer",
+        "Kexplorer",
         options,
         Box::new(move |cc| Ok(Box::new(app::App::new(cc, start, shot)))),
     )

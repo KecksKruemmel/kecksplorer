@@ -365,7 +365,12 @@ pub fn data_dir() -> PathBuf {
     let base = std::env::var_os("LOCALAPPDATA")
         .map(PathBuf::from)
         .unwrap_or_else(std::env::temp_dir);
-    base.join("Kecksplorer")
+    let dir = base.join("Kexplorer");
+    let old = base.join("Kecksplorer");
+    if !dir.exists() && old.exists() && std::fs::rename(&old, &dir).is_err() {
+        return old;
+    }
+    dir
 }
 
 #[cfg(test)]
@@ -395,7 +400,7 @@ mod tests {
 
     #[test]
     fn copy_into_folder() {
-        let base = std::env::temp_dir().join(format!("kecksplorer-op-{}", std::process::id()));
+        let base = std::env::temp_dir().join(format!("kexplorer-op-{}", std::process::id()));
         let (src, dst) = (base.join("src"), base.join("dst"));
         std::fs::create_dir_all(&src).unwrap();
         std::fs::create_dir_all(&dst).unwrap();

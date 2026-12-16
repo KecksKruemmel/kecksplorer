@@ -1,5 +1,5 @@
 [package]
-name = "kecksplorer"
+name = "kexplorer"
 version = "0.3.0"
 edition = "2024"
 description = "Schneller Datei-Explorer für Windows mit Sofort-Suche"

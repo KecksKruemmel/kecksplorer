@@ -864,7 +864,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "kecksplorer"
+name = "kexplorer"
 version = "0.3.0"
 dependencies = [
  "eframe",
@@ -875,7 +875,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "kecksplorer-setup"
+name = "kexplorer-setup"
 version = "0.3.0"
 dependencies = [
  "eframe",

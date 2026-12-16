@@ -19,12 +19,43 @@ use windows_sys::Win32::System::Registry::{
 use windows_sys::Win32::UI::Shell::{SHCNE_ASSOCCHANGED, SHCNF_IDLIST, SHChangeNotify};
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
-const UNINSTALL_KEY: &str = "Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Kecksplorer";
+const UNINSTALL_KEY: &str = "Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Kexplorer";
 const MENU_KEYS: [&str; 3] = [
+    "Software\\Classes\\Directory\\shell\\Kexplorer",
+    "Software\\Classes\\Directory\\Background\\shell\\Kexplorer",
+    "Software\\Classes\\Drive\\shell\\Kexplorer",
+];
+
+const OLD_KEYS: [&str; 4] = [
+    "Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Kecksplorer",
     "Software\\Classes\\Directory\\shell\\Kecksplorer",
     "Software\\Classes\\Directory\\Background\\shell\\Kecksplorer",
     "Software\\Classes\\Drive\\shell\\Kecksplorer",
 ];
+
+fn old_install_dir() -> PathBuf {
+    install_dir().with_file_name("Kecksplorer")
+}
+
+fn remove_old_exe() -> Result<(), String> {
+    let exe = old_install_dir().join("kecksplorer.exe");
+    if std::fs::remove_file(&exe).is_err() && exe.exists() {
+        return Err("Kecksplorer läuft noch. Bitte schließen und erneut versuchen.".into());
+    }
+    Ok(())
+}
+
+fn remove_old_entries() {
+    for folder in [&FOLDERID_Programs, &FOLDERID_Desktop] {
+        if let Some(dir) = known_folder(folder) {
+            let _ = std::fs::remove_file(dir.join("Kecksplorer.lnk"));
+        }
+    }
+    for key in OLD_KEYS {
+        delete_tree(key);
+    }
+    let _ = std::fs::remove_dir_all(old_install_dir());
+}
 
 pub struct Options {
     pub start_menu: bool,
@@ -37,29 +68,35 @@ pub fn install_dir() -> PathBuf {
     let base = std::env::var_os("LOCALAPPDATA")
         .map(PathBuf::from)
         .unwrap_or_else(std::env::temp_dir);
-    base.join("Programs").join("Kecksplorer")
+    base.join("Programs").join("Kexplorer")
 }
 
 pub fn data_dir() -> PathBuf {
     let base = std::env::var_os("LOCALAPPDATA")
         .map(PathBuf::from)
         .unwrap_or_else(std::env::temp_dir);
-    base.join("Kecksplorer")
+    let dir = base.join("Kexplorer");
+    let old = base.join("Kecksplorer");
+    if !dir.exists() && old.exists() && std::fs::rename(&old, &dir).is_err() {
+        return old;
+    }
+    dir
 }
 
 pub fn is_installed() -> bool {
-    install_dir().join("kecksplorer.exe").exists()
+    install_dir().join("kexplorer.exe").exists() || old_install_dir().join("kecksplorer.exe").exists()
 }
 
 pub fn install(payload: &[u8], opts: &Options) -> Result<PathBuf, String> {
+    remove_old_exe()?;
     let dir = install_dir();
     std::fs::create_dir_all(&dir).map_err(|e| format!("Ordner anlegen fehlgeschlagen: {e}"))?;
-    let exe = dir.join("kecksplorer.exe");
-    let tmp = dir.join("kecksplorer.exe.neu");
+    let exe = dir.join("kexplorer.exe");
+    let tmp = dir.join("kexplorer.exe.neu");
     std::fs::write(&tmp, payload).map_err(|e| format!("Schreiben fehlgeschlagen: {e}"))?;
     if std::fs::rename(&tmp, &exe).is_err() {
         let _ = std::fs::remove_file(&tmp);
-        return Err("Kecksplorer läuft noch. Bitte schließen und erneut versuchen.".into());
+        return Err("Kexplorer läuft noch. Bitte schließen und erneut versuchen.".into());
     }
 
     let uninstaller = dir.join("uninstall.exe");
@@ -72,8 +109,11 @@ pub fn install(payload: &[u8], opts: &Options) -> Result<PathBuf, String> {
     unsafe {
         let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
     }
-    let start_lnk = known_folder(&FOLDERID_Programs).map(|p| p.join("Kecksplorer.lnk"));
-    let desk_lnk = known_folder(&FOLDERID_Desktop).map(|p| p.join("Kecksplorer.lnk"));
+    data_dir();
+    crate::explorer::migrate(&exe);
+    remove_old_entries();
+    let start_lnk = known_folder(&FOLDERID_Programs).map(|p| p.join("Kexplorer.lnk"));
+    let desk_lnk = known_folder(&FOLDERID_Desktop).map(|p| p.join("Kexplorer.lnk"));
     if let Some(lnk) = &start_lnk {
         if opts.start_menu {
             shortcut(&exe, &dir, lnk)?;
@@ -91,7 +131,7 @@ pub fn install(payload: &[u8], opts: &Options) -> Result<PathBuf, String> {
 
     let exe_s = exe.display().to_string();
     let size_kb = (payload.len() as u32 + 1023) / 1024 * 2;
-    set_str(UNINSTALL_KEY, "DisplayName", "Kecksplorer");
+    set_str(UNINSTALL_KEY, "DisplayName", "Kexplorer");
     set_str(UNINSTALL_KEY, "DisplayVersion", VERSION);
     set_str(UNINSTALL_KEY, "Publisher", "KecksKruemmel");
     set_str(UNINSTALL_KEY, "DisplayIcon", &exe_s);
@@ -107,7 +147,7 @@ pub fn install(payload: &[u8], opts: &Options) -> Result<PathBuf, String> {
     }
     if opts.context_menu {
         for (key, arg) in MENU_KEYS.iter().zip(["%1", "%V", "%1"]) {
-            set_str(key, "", "Mit Kecksplorer öffnen");
+            set_str(key, "", "Mit Kexplorer öffnen");
             set_str(key, "Icon", &exe_s);
             set_str(&format!("{key}\\command"), "", &format!("\"{exe_s}\" \"{arg}\""));
         }
@@ -126,7 +166,7 @@ pub fn uninstall(remove_data: bool) -> Result<(), String> {
     }
     for folder in [&FOLDERID_Programs, &FOLDERID_Desktop] {
         if let Some(dir) = known_folder(folder) {
-            let _ = std::fs::remove_file(dir.join("Kecksplorer.lnk"));
+            let _ = std::fs::remove_file(dir.join("Kexplorer.lnk"));
         }
     }
     for key in MENU_KEYS {
@@ -137,8 +177,8 @@ pub fn uninstall(remove_data: bool) -> Result<(), String> {
     unsafe { SHChangeNotify(SHCNE_ASSOCCHANGED as i32, SHCNF_IDLIST, std::ptr::null(), std::ptr::null()) };
 
     let dir = install_dir();
-    if std::fs::remove_file(dir.join("kecksplorer.exe")).is_err() && dir.join("kecksplorer.exe").exists() {
-        return Err("Kecksplorer läuft noch. Bitte schließen und erneut versuchen.".into());
+    if std::fs::remove_file(dir.join("kexplorer.exe")).is_err() && dir.join("kexplorer.exe").exists() {
+        return Err("Kexplorer läuft noch. Bitte schließen und erneut versuchen.".into());
     }
     if remove_data {
         let _ = std::fs::remove_dir_all(data_dir());

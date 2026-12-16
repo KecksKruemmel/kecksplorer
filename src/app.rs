@@ -326,7 +326,7 @@ pub struct Shot {
 
 impl Shot {
     pub fn from_env() -> Option<Shot> {
-        let spec = std::env::var("KECKSPLORER_SHOT").ok()?;
+        let spec = std::env::var("KEXPLORER_SHOT").ok()?;
         let mut shot = Shot {
             out: PathBuf::new(),
             search: None,

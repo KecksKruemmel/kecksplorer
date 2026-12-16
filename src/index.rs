@@ -387,7 +387,7 @@ mod tests {
 
     #[test]
     fn build_save_load_roundtrip() {
-        let dir = std::env::temp_dir().join(format!("kecksplorer-test-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("kexplorer-test-{}", std::process::id()));
         std::fs::create_dir_all(dir.join("a\\b")).unwrap();
         std::fs::write(dir.join("a\\b\\ziel.txt"), "x").unwrap();
         let idx = build(vec![dir.clone()], Vec::new(), Arc::new(AtomicUsize::new(0)));
@@ -402,7 +402,7 @@ mod tests {
 
     #[test]
     fn cloud_links_only_followed_when_allowed() {
-        let base = std::env::temp_dir().join(format!("kecksplorer-cloud-{}", std::process::id()));
+        let base = std::env::temp_dir().join(format!("kexplorer-cloud-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&base);
         let (root, target) = (base.join("root"), base.join("target"));
         std::fs::create_dir_all(&root).unwrap();

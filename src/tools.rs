@@ -49,7 +49,7 @@ fn secondary(ui: &mut egui::Ui, label: &str) -> bool {
 }
 
 fn install_dir() -> Option<PathBuf> {
-    std::env::var_os("LOCALAPPDATA").map(|l| PathBuf::from(l).join("Programs").join("Kecksplorer"))
+    std::env::var_os("LOCALAPPDATA").map(|l| PathBuf::from(l).join("Programs").join("Kexplorer"))
 }
 
 impl App {
@@ -339,7 +339,7 @@ impl App {
                 egui::ScrollArea::vertical().max_height(max_h).min_scrolled_height(max_h).auto_shrink([false, true]).show(ui, |ui| {
                     heading(ui, "WINDOWS-EXPLORER ERSETZEN");
                     let mut on = self.explorer_on;
-                    if theme::toggle(ui, &mut on, "Ordner immer mit Kecksplorer öffnen") {
+                    if theme::toggle(ui, &mut on, "Ordner immer mit Kexplorer öffnen") {
                         if on {
                             if let Ok(exe) = std::env::current_exe() {
                                 crate::explorer::enable(&exe);
@@ -348,7 +348,7 @@ impl App {
                             crate::explorer::disable();
                         }
                         self.explorer_on = crate::explorer::is_enabled();
-                        self.notify(if self.explorer_on { "Kecksplorer öffnet jetzt deine Ordner" } else { "Windows-Explorer ist wieder Standard" });
+                        self.notify(if self.explorer_on { "Kexplorer öffnet jetzt deine Ordner" } else { "Windows-Explorer ist wieder Standard" });
                     }
                     note(ui, "Doppelklick auf Ordner, Win+E und „Ordner öffnen“ aus anderen Programmen landen hier. Ausschalten stellt den Windows-Explorer sofort wieder her. Systemordner wie Papierkorb und Systemsteuerung bleiben beim Explorer.", theme::muted());
                     let portable = std::env::current_exe().ok().zip(install_dir()).is_some_and(|(exe, dir)| !exe.starts_with(dir));
@@ -403,7 +403,7 @@ impl App {
                             self.check_update(ctx);
                         }
                     }
-                    note(ui, "Fragt dafür einmal github.com nach der neuesten Version. Sonst baut Kecksplorer keine Verbindung auf.", theme::muted());
+                    note(ui, "Fragt dafür einmal github.com nach der neuesten Version. Sonst baut Kexplorer keine Verbindung auf.", theme::muted());
 
                     heading(ui, "SUCHINDEX");
                     let (count, building) = {
@@ -436,7 +436,7 @@ impl App {
                     ui.horizontal(|ui| {
                         ui.add(egui::Image::new(&self.logo).fit_to_exact_size(vec2(28.0, 28.0)));
                         ui.vertical(|ui| {
-                            ui.label(RichText::new(format!("Kecksplorer {}", env!("CARGO_PKG_VERSION"))).strong().color(theme::text()));
+                            ui.label(RichText::new(format!("Kexplorer {}", env!("CARGO_PKG_VERSION"))).strong().color(theme::text()));
                             ui.label(RichText::new("Keine Telemetrie, kein Konto.").size(12.0).color(theme::muted()));
                         });
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {

@@ -1,8 +1,8 @@
 [package]
-name = "kecksplorer-setup"
+name = "kexplorer-setup"
 version = "0.3.0"
 edition = "2024"
-description = "Installer für Kecksplorer"
+description = "Installer für Kexplorer"
 license = "MIT"
 repository = "https://github.com/KecksKruemmel/kecksplorer"
 

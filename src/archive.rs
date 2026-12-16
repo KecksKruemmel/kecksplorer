@@ -114,7 +114,7 @@ pub fn extract_temp(path: &Path) -> Result<PathBuf, String> {
     for b in archive.to_string_lossy().bytes() {
         h = (h ^ b as u64).wrapping_mul(1099511628211);
     }
-    let dest = std::env::temp_dir().join("Kecksplorer").join(format!("{h:x}"));
+    let dest = std::env::temp_dir().join("Kexplorer").join(format!("{h:x}"));
     extract(&archive, &dest, &[inner.clone()])?;
     Ok(dest.join(inner.replace('/', "\\")))
 }

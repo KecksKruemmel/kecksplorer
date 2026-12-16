@@ -350,7 +350,7 @@ impl App {
         let ctx = ui.ctx().clone();
         ui.horizontal(|ui| {
             ui.add(egui::Image::new(&self.logo).fit_to_exact_size(vec2(26.0, 26.0)));
-            ui.label(RichText::new("Kecksplorer").size(17.0).strong().color(theme::gold()));
+            ui.label(RichText::new("Kexplorer").size(17.0).strong().color(theme::gold()));
         });
         ui.add_space(10.0);
         egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {

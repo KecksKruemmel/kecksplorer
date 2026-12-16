@@ -1,8 +1,8 @@
 <div align="center">
 
-<img src="assets/icon.png" width="128" alt="Kecksplorer">
+<img src="assets/icon.png" width="128" alt="Kexplorer">
 
-# Kecksplorer
+# Kexplorer
 
 **The file explorer that doesn't keep you waiting.**
 
@@ -22,7 +22,7 @@ Built in Rust, frameless, black and gold or one of four other color schemes.
 
 <br>
 
-<img src="assets/demo.gif" alt="Kecksplorer in action" width="900">
+<img src="assets/demo.gif" alt="Kexplorer in action" width="900">
 
 <sub>The interface is in German for now.</sub>
 
@@ -83,7 +83,7 @@ Archives open like folders, subfolders included. Double-click a file inside to s
 <td width="50%" valign="top">
 
 ### Replace Explorer
-One switch in the settings, and double-clicks on folders, `Win+E` and "open folder" from other programs land in Kecksplorer. Switching it off brings Windows Explorer back right away. Uninstalling does this automatically.
+One switch in the settings, and double-clicks on folders, `Win+E` and "open folder" from other programs land in Kexplorer. Switching it off brings Windows Explorer back right away. Uninstalling does this automatically.
 
 </td>
 <td width="50%"><img src="assets/einstellungen.png" alt="Settings"></td>
@@ -150,7 +150,7 @@ Real Windows thumbnails for photos, videos and PDFs. The preview pane shows imag
 
 ## Comparison
 
-| | Kecksplorer | Windows Explorer |
+| | Kexplorer | Windows Explorer |
 |---|:---:|:---:|
 | File search across the whole drive | **milliseconds**, own index | Windows Search index, live search outside it |
 | See folder sizes | **in the list and as a map** | one at a time via *Properties* |
@@ -165,7 +165,7 @@ Real Windows thumbnails for photos, videos and PDFs. The preview pane shows imag
 | Runs without installing | yes, one file | built in |
 | Open source | MIT | no |
 
-Kecksplorer only replaces Windows Explorer if you switch it on. Recycle bin, Control Panel and other system folders still open in Windows.
+Kexplorer only replaces Windows Explorer if you switch it on. Recycle bin, Control Panel and other system folders still open in Windows.
 
 ## Install
 
@@ -174,7 +174,7 @@ Kecksplorer only replaces Windows Explorer if you switch it on. Recycle bin, Con
 1. Download `Kecksplorer-Setup-0.3.0.exe` from [Releases](../../releases/latest).
 2. Run it, pick your options, click *Installieren*.
 
-The installer needs **no admin rights** and installs for your user account only. Afterwards Kecksplorer shows up in Windows search and the Start menu. Optionally it adds a desktop shortcut and *Mit Kecksplorer öffnen* (open with Kecksplorer) to the right-click menu of folders and drives.
+The installer needs **no admin rights** and installs for your user account only. Afterwards Kexplorer shows up in Windows search and the Start menu. Optionally it adds a desktop shortcut and *Mit Kexplorer öffnen* (open with Kexplorer) to the right-click menu of folders and drives.
 
 Remove it via *Settings → Apps*. Prefer no install? Download `kecksplorer-0.3.0-portable.exe` and run it.
 
@@ -214,15 +214,15 @@ Requirements: [Rust](https://rustup.rs) and the *Visual Studio Build Tools* with
 ```
 git clone https://github.com/KecksKruemmel/kecksplorer
 cd kecksplorer
-cargo build --release -p kecksplorer
-cargo build --release -p kecksplorer-setup
+cargo build --release -p kexplorer
+cargo build --release -p kexplorer-setup
 ```
 
-`target/release/` then holds `kecksplorer.exe` and `kecksplorer-setup.exe`, which embeds the app. Run the tests with `cargo test`.
+`target/release/` then holds `kexplorer.exe` and `kexplorer-setup.exe`, which embeds the app. Run the tests with `cargo test`.
 
 ## Privacy
 
-Kecksplorer sends nothing to the internet. No account, no statistics. The update check stays off until you turn it on in the settings. Then Kecksplorer asks github.com once at startup for the latest version, nothing else. Index, favorites and settings live in `%LOCALAPPDATA%\Kecksplorer` and can be deleted at any time.
+Kexplorer sends nothing to the internet. No account, no statistics. The update check stays off until you turn it on in the settings. Then Kexplorer asks github.com once at startup for the latest version, nothing else. Index, favorites and settings live in `%LOCALAPPDATA%\Kexplorer` and can be deleted at any time.
 
 ## License
 

@@ -7,7 +7,7 @@ const API: &str = "https://api.github.com/repos/KecksKruemmel/kecksplorer/releas
 pub fn latest() -> Option<String> {
     let dir = std::env::var("WINDIR").unwrap_or_else(|_| "C:\\Windows".into());
     let out = Command::new(format!("{dir}\\System32\\curl.exe"))
-        .args(["-s", "-m", "8", "-H", "User-Agent: Kecksplorer", "-H", "Accept: application/vnd.github+json", API])
+        .args(["-s", "-m", "8", "-H", "User-Agent: Kexplorer", "-H", "Accept: application/vnd.github+json", API])
         .creation_flags(0x0800_0000)
         .output()
         .ok()?;
